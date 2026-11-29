@@ -68,6 +68,8 @@ test("only the two Tailong cash accounts reconcile expenses and bank checks", { 
     await page.getByText("Difference: 0.00 CNY", { exact: false }).waitFor({ timeout: 15_000 });
 
     await page.getByText("Add another bank movement", { exact: true }).click();
+    const uploadCursor = await page.getByTestId("cash-receipt").evaluate((input) => getComputedStyle(input, "::file-selector-button").cursor);
+    assert.equal(uploadCursor, "pointer");
     await page.getByTestId("cash-kind").selectOption("other_income");
     await page.getByTestId("cash-amount").fill("1000");
     assert.equal(await page.getByTestId("cash-currency").inputValue(), "CNY");
