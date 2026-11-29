@@ -26,6 +26,7 @@ const CATEGORIES = ["rent", "utilities", "payroll", "taxes", "professional_fees"
 const today = () => new Date().toISOString().slice(0, 10);
 const money = (amount: number, currency: string) => `${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
 const inputClass = "h-9 rounded-md border border-line bg-surface px-2 text-sm text-ink";
+const fileInputClass = "max-w-full text-xs text-sub file:mr-2 file:cursor-pointer file:rounded-md file:border file:border-line file:bg-surface file:px-3 file:py-2 file:text-xs file:font-medium file:text-ink";
 
 function ErrorMessage({ error }: { error?: string }) {
   const t = useTranslations("operatingCash");
@@ -81,7 +82,7 @@ function OperatingExpenseForm({ accounts }: { accounts: OperatingCashInput["acco
         </div>
         <div className="col-span-2 flex flex-col gap-1 md:col-span-1">
           <Label htmlFor="operating-receipt">{t("receipt")}</Label>
-          <input id="operating-receipt" name="receipt" type="file" accept="image/*,.pdf" className="text-xs text-sub" data-testid="operating-receipt" />
+          <input id="operating-receipt" name="receipt" type="file" accept="image/*,.pdf" className={fileInputClass} data-testid="operating-receipt" />
         </div>
       </div>
       <Button type="submit" size="sm" disabled={pending || accounts.length === 0} className="w-fit" data-testid="operating-expense-save">
@@ -238,7 +239,7 @@ function CashTransactionForm({ accounts }: { accounts: OperatingCashInput["accou
         </div>
         <div className="col-span-2 flex flex-col gap-1 md:col-span-1">
           <Label htmlFor="cash-receipt">{t("receipt")}</Label>
-          <input id="cash-receipt" name="receipt" type="file" accept="image/*,.pdf" className="text-xs text-sub" data-testid="cash-receipt" />
+          <input id="cash-receipt" name="receipt" type="file" accept="image/*,.pdf" className={fileInputClass} data-testid="cash-receipt" />
         </div>
       </div>
       <Button type="submit" size="sm" disabled={pending || accounts.length === 0} className="w-fit" data-testid="cash-transaction-save">
