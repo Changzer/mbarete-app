@@ -178,7 +178,7 @@ test("each line declares its supplier's place, the marks print everywhere, one l
     await openOrderSection(page, "packing-card");
     assert.equal(await packing.getByTestId(`packing-state-${bottle}`).innerText(), "As quoted");
     await packing.getByTestId(`per-${bottle}`).fill("400");
-    await packing.getByTestId(`kg-${bottle}`).fill("8");
+    await packing.getByTestId(`kg-${bottle}`).fill("15,125");
     assert.equal(await packing.getByTestId(`packing-cartons-${bottle}`).innerText(), "5 cartons");
     await packing.getByTestId("packing-save").click();
     await packing.getByTestId("packing-message").waitFor();
@@ -190,8 +190,8 @@ test("each line declares its supplier's place, the marks print everywhere, one l
     assert.deepEqual(bottleLine, {
       qty_per_box_snapshot: 400,
       cartons_snapshot: 5,
-      carton_weight_snapshot: 8,
-      line_weight_kg: (1995 / 400) * 8,
+      carton_weight_snapshot: 15.125,
+      line_weight_kg: (1995 / 400) * 15.125,
       line_total: "1995.00",
       quantity: 1995,
       packing_confirmed: true,

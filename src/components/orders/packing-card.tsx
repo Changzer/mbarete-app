@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { OrderSection } from "@/components/orders/order-section";
 import { normalizeDecimalInput } from "@/lib/decimal-input";
+import { packingDecimalToNumber } from "@/lib/packing-input";
 
 export type PackingLine = {
   productId: number;
@@ -73,8 +74,8 @@ export function PackingCard({
   const invalid = changed.some((l) => {
     const d = drafts[l.productId];
     const per = toNumber(d.perCarton);
-    const cbm = toNumber(d.cartonCbm);
-    const kg = toNumber(d.cartonKg);
+    const cbm = packingDecimalToNumber(d.cartonCbm);
+    const kg = packingDecimalToNumber(d.cartonKg);
     return !Number.isInteger(per) || per < 1 || !Number.isFinite(cbm) || cbm < 0 || !Number.isFinite(kg) || kg < 0;
   });
 
@@ -99,8 +100,8 @@ export function PackingCard({
         return {
           productId: l.productId,
           perCarton: toNumber(d.perCarton),
-          cartonCbm: toNumber(d.cartonCbm),
-          cartonKg: toNumber(d.cartonKg),
+          cartonCbm: packingDecimalToNumber(d.cartonCbm),
+          cartonKg: packingDecimalToNumber(d.cartonKg),
         };
       }),
     });

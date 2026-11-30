@@ -547,7 +547,7 @@
     "packingCartons": "{count, plural, one {# carton} other {# cartons}}",
     "packingReset": "Back to the catalog's figures",
     "packingSave": "Save the factory's figures",
-    "packingInvalid": "Pieces per carton must be a whole number of 1 or more; CBM and weight can't be negative.",
+    "packingInvalid": "Pieces per carton must be a whole number of 1 or more. CBM and weight must be valid non-negative numbers; use either decimal dots or commas.",
     "packingSaved": "Saved. The packing list, customs pack and labels now use these figures.",
     "packingConflict": "Someone changed this order meanwhile. Reload the page and enter it again.",
     "packingFailed": "Couldn't save the packing. Try again.",
