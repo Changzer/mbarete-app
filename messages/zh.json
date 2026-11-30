@@ -547,7 +547,7 @@
     "packingCartons": "{count} 箱",
     "packingReset": "恢复为目录数据",
     "packingSave": "保存工厂装箱数据",
-    "packingInvalid": "每箱件数须为 1 或以上的整数；体积和重量不能为负数。",
+    "packingInvalid": "每箱件数须为 1 或以上的整数；体积和重量须为有效的非负数，小数点可使用点号或逗号。",
     "packingSaved": "已保存。装箱单、报关资料和箱唛现在都使用这些数据。",
     "packingConflict": "这期间有人修改了订单。请刷新页面后重新填写。",
     "packingFailed": "装箱数据未能保存，请重试。",
