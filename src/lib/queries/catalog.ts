@@ -75,6 +75,23 @@ export async function getProductById(companyId: number, id: number) {
     .then(one);
 }
 
+/** Image paths and upload dates used to detect obsolete generated crops. */
+export async function getImageDetailsByProduct(productIds: number[]) {
+  const grouped = new Map<number, { path: string; createdAt: string }[]>();
+  if (productIds.length === 0) return grouped;
+  const rows = await db
+    .select({ productId: productImages.productId, path: productImages.path, createdAt: productImages.createdAt })
+    .from(productImages)
+    .where(inArray(productImages.productId, productIds))
+    .orderBy(asc(productImages.sortOrder), asc(productImages.id));
+  for (const row of rows) {
+    const list = grouped.get(row.productId) ?? [];
+    list.push({ path: row.path, createdAt: row.createdAt });
+    grouped.set(row.productId, list);
+  }
+  return grouped;
+}
+
 /** All images for the given products, grouped by product id and ordered. */
 export async function getImagesByProduct(productIds: number[]) {
   const grouped = new Map<number, string[]>();
