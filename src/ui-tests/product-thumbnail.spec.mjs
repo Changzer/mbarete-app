@@ -58,7 +58,7 @@ test("a proforma uses the current catalog photo after it replaces an old cropped
 
     await page.goto(`${BASE}/en/catalog/${productId}/edit`);
     await page.getByTestId("save-product").click();
-    await page.waitForURL(/\/en\/catalog/, { timeout: 30_000 });
+    await page.waitForURL(/\/en\/catalog(?:\?|$)/, { timeout: 30_000 });
     assert.equal((await sql.query("SELECT thumb_path FROM products WHERE id=$1", [productId])).rows[0].thumb_path, oldThumb, "unchanged photos keep their valid crop");
 
     await page.goto(`${BASE}/en/catalog/${productId}/edit`);
@@ -70,7 +70,7 @@ test("a proforma uses the current catalog photo after it replaces an old cropped
     // Submit the old crop immediately, with no render in between to restore the fresh one.
     await page.locator('input[name="thumbPath"]').evaluate((input, oldPath) => { input.value = oldPath; }, oldThumb);
     await page.getByTestId("save-product").click();
-    await page.waitForURL(/\/en\/catalog/, { timeout: 30_000 });
+    await page.waitForURL(/\/en\/catalog(?:\?|$)/, { timeout: 30_000 });
 
     assert.equal((await sql.query("SELECT thumb_path FROM products WHERE id=$1", [productId])).rows[0].thumb_path, "", "the obsolete crop is cleared");
     const currentImages = (await sql.query("SELECT path FROM product_images WHERE product_id=$1 ORDER BY sort_order,id", [productId])).rows;
