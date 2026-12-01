@@ -64,11 +64,11 @@ test("a proforma uses the current catalog photo after it replaces an old cropped
     await page.goto(`${BASE}/en/catalog/${productId}/edit`);
     await page.locator('input[accept="image/*"][multiple]').setInputFiles({ name: "replacement.jpg", mimeType: "image/jpeg", buffer: replacement });
     await page.getByTestId("picked-photos").waitFor();
+    await page.locator(`img[src$="old-photo.jpg"]`).locator("..").getByRole("button", { name: "Delete", exact: true }).click();
     await page.getByTestId("fill-from-photos").click();
     await page.waitForFunction((oldPath) => document.querySelector('input[name="thumbPath"]')?.value !== oldPath, oldThumb);
-    // Submit the old crop, reproducing an edit that produced no replacement crop.
+    // Submit the old crop immediately, with no render in between to restore the fresh one.
     await page.locator('input[name="thumbPath"]').evaluate((input, oldPath) => { input.value = oldPath; }, oldThumb);
-    await page.locator(`img[src$="old-photo.jpg"]`).locator("..").getByRole("button", { name: "Delete", exact: true }).click();
     await page.getByTestId("save-product").click();
     await page.waitForURL(/\/en\/catalog/, { timeout: 30_000 });
 
