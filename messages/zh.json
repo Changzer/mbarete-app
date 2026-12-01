@@ -488,7 +488,7 @@
     "exportPackingPdf": "装箱单 (PDF)",
     "exportCustoms": "报关资料 (Excel)",
     "customsMissingWarning": "报关资料中将有空白待报关行填写：{codes, plural, =0 {所有商品均有中国海关编号} other {# 行缺少中国海关编号}}；{shipment, plural, =0 {运输信息已完整} other {# 项运输信息未填写}}（装运港、目的港、运抵国、境内货源地、出口日期，见单证资料）。仍要下载吗？",
-    "exportPdf": "形式发票 PDF",
+    "exportPdf": "报价单",
     "exportSellMissingWarning": "有 {count} 个品项未填写销售价 — 导出文件将显示这些品项的成本价。仍要导出吗？",
     "keypadQuantity": "数量",
     "keypadUnitPrice": "单价",

@@ -488,7 +488,7 @@
     "exportPackingPdf": "Packing list (PDF)",
     "exportCustoms": "Customs pack (Excel)",
     "customsMissingWarning": "The customs pack will have blanks for the broker: {codes, plural, =0 {every line has China's export code} =1 {1 line without China's export code} other {# lines without China's export code}}; {shipment, plural, =0 {shipment details complete} =1 {1 shipment detail not set} other {# shipment details not set}} (ports, country, goods origin, export date — in the dossier). Download anyway?",
-    "exportPdf": "Proforma PDF",
+    "exportPdf": "Price Quote",
     "exportSellMissingWarning": "{count} line(s) have no sell price — the export will show your cost for those lines. Export anyway?",
     "keypadQuantity": "Quantity",
     "keypadUnitPrice": "Unit price",

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { getOrderView } from "@/lib/queries/order-view";
+import { getOrderLineThumbs } from "@/lib/queries/order-thumbs";
 import {
   getCompanyProfile,
   getBankAccounts,
@@ -57,6 +58,7 @@ export default async function ProformaPage({
   ]);
   if (!view) notFound();
   const { order, client, rows, targets, totals } = view;
+  const thumbs = await getOrderLineThumbs(companyId, rows);
 
   // A confirmed or shipped proforma renders the parties as they stood at
   // confirmation — editing a contact, the company profile or a bank account
@@ -244,6 +246,7 @@ export default async function ProformaPage({
         <table className="w-full border-collapse">
           <thead>
             <tr className="border-b border-line text-left text-[10px] uppercase tracking-wide text-sub">
+              <th className="py-2 pr-2 font-semibold">{t("photo")}</th>
               <th className="py-2 pr-2 font-semibold">{t("item")}</th>
               <th className="py-2 pr-2 font-semibold">{t("sku")}</th>
               <th className="py-2 pr-2 text-right font-semibold">{t("quantity")}</th>
@@ -255,6 +258,19 @@ export default async function ProformaPage({
           <tbody data-testid="proforma-lines">
             {rows.map((r) => (
               <tr key={r.id} className="border-b border-line">
+                <td className="py-1.5 pr-2">
+                  {thumbs.get(r.productId) ? (
+                    // No lazy loading: an offscreen photo must still load
+                    // before the browser prints the quote.
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={thumbs.get(r.productId)}
+                      alt=""
+                      data-testid="proforma-thumb"
+                      className="h-12 w-12 rounded border border-line object-cover"
+                    />
+                  ) : null}
+                </td>
                 <td className="py-1.5 pr-2">{r.name}</td>
                 <td className="py-1.5 pr-2 text-sub">{r.sku}</td>
                 <td className="py-1.5 pr-2 text-right tabular-nums">{r.quantity}</td>
