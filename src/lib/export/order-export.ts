@@ -8,8 +8,9 @@ import {
 } from "@/lib/queries/settings";
 import { formatCbm, formatWeightKg } from "@/lib/calculations";
 import { parsePartiesSnapshot, usesFrozenParties } from "@/lib/parties-snapshot";
-import { getImagesByProduct, getProducts } from "@/lib/queries/catalog";
-import { readExportThumb, readExportLogo, type ExportLogo } from "./thumbs";
+import { getImageDetailsByProduct, getProducts } from "@/lib/queries/catalog";
+import { readExportThumb, readExportLogo, readUploadModifiedTime, type ExportLogo } from "./thumbs";
+import { selectExportThumbPath } from "./product-thumb";
 import type { Locale } from "@/i18n/routing";
 
 /**
@@ -130,17 +131,23 @@ export async function getOrderExportData(
   // A draft is still a negotiation: the file is a price quote, not an invoice.
   const isQuote = order.status === "draft";
 
-  // Product photos for the line items: the cropped thumbnail when the
-  // transcription pass made one, else the first catalog photo.
+  // Product photos for the line items: a current cropped thumbnail when the
+  // transcription pass made one, else the first current catalog photo. A
+  // later catalog upload makes an older crop stale, including on old products.
   const productRows = await getProducts(companyId);
   const productMap = new Map(productRows.map((p) => [p.id, p]));
-  const imagesByProduct = await getImagesByProduct(rows.map((r) => r.productId));
+  const imagesByProduct = await getImageDetailsByProduct(rows.map((r) => r.productId));
   const thumbs = await Promise.all(
-    rows.map((r) => {
+    rows.map(async (r) => {
       const product = productMap.get(r.productId);
-      return readExportThumb(
-        product?.thumbPath || imagesByProduct.get(r.productId)?.[0] || null,
-      );
+      const images = imagesByProduct.get(r.productId) ?? [];
+      const thumbModifiedMs = product?.thumbPath ? await readUploadModifiedTime(product.thumbPath) : null;
+      return readExportThumb(selectExportThumbPath({
+        thumbPath: product?.thumbPath || null,
+        thumbModifiedMs,
+        productCreatedAt: product?.createdAt ?? "",
+        images,
+      }));
     }),
   );
 

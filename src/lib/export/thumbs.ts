@@ -37,6 +37,17 @@ export async function readExportLogo(publicPath: string | null): Promise<ExportL
   }
 }
 
+export async function readUploadModifiedTime(publicPath: string): Promise<number | null> {
+  const filename = publicPath.replace(/^\/uploads\//, "");
+  if (!isSafeUploadName(filename)) return null;
+  try {
+    const stat = await fs.stat(path.join(/* turbopackIgnore: true */ uploadsDir(), filename));
+    return stat.mtimeMs;
+  } catch {
+    return null;
+  }
+}
+
 export async function readExportThumb(publicPath: string | null): Promise<Buffer | null> {
   if (!publicPath) return null;
   const filename = publicPath.replace(/^\/uploads\//, "");
