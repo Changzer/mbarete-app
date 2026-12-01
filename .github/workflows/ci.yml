@@ -109,6 +109,10 @@ jobs:
           echo "app never became healthy" && exit 1
       - run: npm run test:e2e
         if: ${{ !cancelled() && steps.start_app.outcome == 'success' }}
+      - run: npm run test:product-thumbnail
+        if: ${{ !cancelled() && steps.start_app.outcome == 'success' }}
+        env:
+          UPLOADS_DIR: ${{ runner.temp }}/uploads
 
       # Continuous field capture in the same browser and against the same
       # server: per-photo persistence and reload recovery, booth visits and

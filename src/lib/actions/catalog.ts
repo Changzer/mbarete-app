@@ -566,9 +566,13 @@ export async function updateProduct(
       .values({ companyId: user.companyId, productId: id, path, sortOrder: remaining.length + i });
   }
 
-  // A fresh crop replaces the old thumbnail; no crop this save keeps the old.
+  // A new crop replaces the old one. A photo change without a new crop makes
+  // the old crop stale, so exports fall back to the current catalog photo.
+  const photosChanged = uploaded.length > 0 || removeIds.length > 0;
   const newThumb = await resolveThumbPath(user.companyId, formData);
-  if (newThumb && existing.thumbPath && newThumb !== existing.thumbPath) {
+  const replaceThumb = newThumb && newThumb !== existing.thumbPath;
+  const dropStaleThumb = photosChanged && (!newThumb || newThumb === existing.thumbPath);
+  if (existing.thumbPath && (replaceThumb || dropStaleThumb)) {
     await deleteUpload(existing.thumbPath);
   }
 
@@ -576,7 +580,7 @@ export async function updateProduct(
     .set({
       sku,
       supplierCode: data.supplierCode,
-      thumbPath: newThumb || existing.thumbPath,
+      thumbPath: dropStaleThumb ? "" : newThumb || existing.thumbPath,
       nameEn: data.nameEn,
       nameZh: data.nameZh,
       categoryId: data.categoryId,

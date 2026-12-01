@@ -8,8 +8,8 @@ import type { Category, ProductFormValues } from "./shared";
 
 /**
  * How the product is filed: SKU, the factory's own code, the category. Also
- * carries the hidden values a save posts back unchanged — the cropped photo
- * and what was read off the booth — and where to land after an edit.
+ * carries the cropped photo and booth reading back to the save, which keeps
+ * them unless a new crop or catalog-photo change replaces them, and where to land after an edit.
  */
 export function IdentitySection({
   defaults,
