@@ -62,7 +62,7 @@ test("a proforma uses the current catalog photo after it replaces an old cropped
     assert.equal((await sql.query("SELECT thumb_path FROM products WHERE id=$1", [productId])).rows[0].thumb_path, oldThumb, "unchanged photos keep their valid crop");
 
     await page.goto(`${BASE}/en/catalog/${productId}/edit`);
-    await page.locator('input[name="images"]').setInputFiles({ name: "replacement.jpg", mimeType: "image/jpeg", buffer: replacement });
+    await page.locator('input[accept="image/*"][multiple]').setInputFiles({ name: "replacement.jpg", mimeType: "image/jpeg", buffer: replacement });
     await page.getByTestId("picked-photos").waitFor();
     await page.getByTestId("fill-from-photos").click();
     await page.waitForFunction((oldPath) => document.querySelector('input[name="thumbPath"]')?.value !== oldPath, oldThumb);
