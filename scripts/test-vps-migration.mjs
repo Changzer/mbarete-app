@@ -10,7 +10,7 @@ const backup = "backup-20261203-010203";
 async function fixture() {
   const root = await mkdtemp(path.join(os.tmpdir(), "vps-migration-test-"));
   const bin = path.join(root, "bin");
-  const app = path.join(root, "live-app");
+  const app = path.join(root, "live-app~1");
   const backups = path.join(root, "backups", backup);
   await mkdir(bin, { recursive: true });
   await mkdir(path.join(app, ".git"), { recursive: true });

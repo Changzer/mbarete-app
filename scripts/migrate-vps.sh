@@ -53,7 +53,7 @@ docker compose version >/dev/null 2>&1 || die "docker compose v2 is required on 
 [[ "$SOURCE" =~ ^[A-Za-z0-9._-]+@[A-Za-z0-9._:-]+$ ]] || die "TOKYO_SSH must be user@host"
 for value in "$APP_DIR" "$SOURCE_APP_DIR" "$STAGE" "$SOURCE_BACKUP_DIR" "$LOCAL_BACKUP_DIR"; do
   if [ -n "$value" ]; then
-    [[ "$value" =~ ^([A-Za-z]:)?[A-Za-z0-9_./-]+$ ]] || die "paths may contain only letters, digits, dot, slash, underscore and dash: $value"
+    [[ "$value" =~ ^([A-Za-z]:)?[A-Za-z0-9_./~-]+$ ]] || die "paths may contain only letters, digits, dot, slash, underscore, dash and tilde: $value"
   fi
 done
 [[ "$REHEARSE_PROJECT" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die "invalid REHEARSE_PROJECT"
