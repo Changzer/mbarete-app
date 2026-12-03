@@ -78,7 +78,18 @@ esac
     const target = path.join(bin, name);
     await writeFile(target, content, { mode: 0o755 });
   }
-  return { root, bin, app, backups, log };
+  const bashEnv = path.join(root, "stub-env.sh");
+  await writeFile(bashEnv, `git() {
+  printf 'git %s\\n' "$*" >> "$TEST_LOG"
+  case "$*" in
+    *"rev-parse HEAD"*) printf '%s\\n' '${commit}' ;;
+    *"status --porcelain"*) printf '' ;;
+    *) return 0 ;;
+  esac
+}
+export -f git
+`);
+  return { root, bin, app, backups, log, bashEnv };
 }
 
 function envFor(f, overrides = {}) {
@@ -86,6 +97,7 @@ function envFor(f, overrides = {}) {
   return {
     ...process.env,
     PATH: `${posix(f.bin)}:${process.env.PATH}`,
+    BASH_ENV: posix(f.bashEnv),
     TEST_LOG: f.log,
     TOKYO_SSH: "mbarete@example.test",
     MAINLAND_APP_DIR: posix(f.app),
