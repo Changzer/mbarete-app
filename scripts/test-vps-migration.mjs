@@ -85,7 +85,7 @@ function envFor(f, overrides = {}) {
   const posix = (value) => value.replaceAll("\\", "/");
   return {
     ...process.env,
-    PATH: `${f.bin}:${process.env.PATH}`,
+    PATH: `${posix(f.bin)}:${process.env.PATH}`,
     TEST_LOG: f.log,
     TOKYO_SSH: "mbarete@example.test",
     MAINLAND_APP_DIR: posix(f.app),
