@@ -92,6 +92,57 @@ app, and block inbound 3000 in the provider's firewall for good measure.
 
 ## 4. Carry the data over
 
+### Automated Tokyo → mainland migration
+
+Run `scripts/migrate-vps.sh` **on the mainland VPS**, from any directory. The
+mainland app must already be installed as in steps 1–3, and both checkouts must
+be clean Git working trees. SSH must use a key that can log in to Tokyo; no
+passwords or secret values are printed.
+
+```sh
+# Rehearse only: this does NOT change the live mainland app, database or uploads.
+TOKYO_SSH=mbarete@203.0.113.10 /opt/mbarete-app/scripts/migrate-vps.sh
+
+# After inspecting the rehearsal, explicitly restore into the live app.
+TOKYO_SSH=mbarete@203.0.113.10 CUTOVER=1 /opt/mbarete-app/scripts/migrate-vps.sh
+```
+
+The script will:
+
+1. create a fresh Tokyo snapshot with the existing verified backup tool;
+2. copy it with `rsync -aH` and verify `SHA256SUMS` on the mainland;
+3. copy Tokyo's exact app commit and restore into an **isolated Compose project**
+   with separate database and upload volumes;
+4. check the restored app's health and stop that rehearsal without deleting its
+   volumes;
+5. when `CUTOVER=1`, first back up the live mainland app, restore Tokyo's
+   snapshot, and health-check it. A failed live restore restores the previous
+   code and mainland backup instead of leaving a half-migrated installation.
+
+Useful overrides:
+
+- `PAUSE_SOURCE_FOR_BACKUP=0`: allow Tokyo to keep serving while its snapshot is
+  made. The default pauses Tokyo only during backup, copy and checksum, then
+  restarts it automatically, so uploads cannot change mid-snapshot.
+- `ENV_MODE=source`: copy Tokyo's `.env`; the default keeps the mainland's when
+  it exists (and falls back to Tokyo's otherwise). Files travel over SSH and are
+  written mode 600.
+- `STOP_SOURCE_AFTER_CUTOVER=1`: stop Tokyo only after the restored mainland app
+  is healthy. Otherwise Tokyo stays up as a fallback.
+- `REHEARSE_PORT=3101`: use another loopback port for the rehearsal.
+- `BACKUP_NAME=backup-YYYYMMDD-HHMMSS`: reuse a particular complete snapshot
+  instead of creating a new one.
+- `MIGRATION_STAGE=/var/tmp/my-migration`: change the staging directory.
+- `REHEARSE_PROJECT=my-rehearsal`: change the isolated Compose project name.
+- `ROLLBACK=0`: do not automatically restore the mainland's pre-cutover backup
+  when cutover fails. Leave this at the default `1` unless you have a reason.
+
+The script prints the mainland rollback path. Keep Tokyo and that rollback until
+you have signed in and checked catalog photos, an order and a proforma. For a
+manual run instead, use the procedure below.
+
+### Manual carry-over
+
 On the NAS, make a fresh snapshot first: admin panel → **Back up now**. Then
 copy the newest backup directory across (rsync preserves the hardlinks):
 
