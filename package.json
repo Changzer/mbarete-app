@@ -19,6 +19,7 @@
     "test:product-thumbnail": "node --test src/ui-tests/product-thumbnail.spec.mjs",
     "test:entitlements": "tsx scripts/test-entitlements.ts",
     "test:backup": "tsx scripts/test-backup-roundtrip.ts",
+    "test:vps-migration": "node scripts/test-vps-migration.mjs",
     "test:capture": "node --test src/ui-tests/capture.spec.mjs",
     "test:landing": "node --test src/ui-tests/landing.spec.mjs",
     "test:supplier-migration": "tsx scripts/test-order-supplier-migration.ts",
