@@ -45,6 +45,14 @@ SOURCE_RESTORED=0
 log() { printf '[migrate] %s\n' "$*"; }
 die() { printf '[migrate] STOPPED: %s\n' "$*" >&2; exit 1; }
 
+# Optional command hooks for isolated migration rehearsals. Production uses the
+# real commands; tests source functions with these same names instead.
+if [ -n "${MIGRATION_HOOKS:-}" ]; then
+  [ -f "$MIGRATION_HOOKS" ] || die "MIGRATION_HOOKS file not found: $MIGRATION_HOOKS"
+  # shellcheck source=/dev/null
+  source "$MIGRATION_HOOKS"
+fi
+
 for tool in ssh rsync docker git curl sha256sum; do
   command -v "$tool" >/dev/null 2>&1 || die "$tool is required on the mainland VPS"
 done
