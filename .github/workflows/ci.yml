@@ -29,6 +29,13 @@ jobs:
       - run: npm test
       - run: npm run test:vps-migration
 
+  vps-docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm run test:vps-docker
+
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15

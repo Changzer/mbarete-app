@@ -292,8 +292,9 @@ If the server is gone, you restore onto a new one:
    ```sh
    cd /opt/mbarete-app
    docker compose cp /root/backup-YYYYMMDD-HHMMSS mbarete-app:/app/backups/
-   docker compose exec mbarete-app npx tsx scripts/restore-backup.ts /app/backups/backup-YYYYMMDD-HHMMSS
-   docker compose restart mbarete-app
+   docker compose stop mbarete-app
+   docker compose run --rm -T mbarete-app npx tsx scripts/restore-backup.ts /app/backups/backup-YYYYMMDD-HHMMSS
+   docker compose start mbarete-app
    ```
 
    The restore checks every file against the backup's fingerprints before

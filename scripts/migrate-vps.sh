@@ -3,11 +3,12 @@
 #
 # Default: back up Tokyo and prove the restore in an isolated Docker project on
 # the mainland. The live mainland app, database and uploads are NOT touched.
-# Set CUTOVER=1 only after the rehearsal and application checks pass.
+# Set CUTOVER=1 only with BACKUP_NAME from a snapshot made while Tokyo stayed
+# stopped. Rehearsal can create a fresh snapshot automatically; cutover cannot.
 #
 # Example (run on the mainland VPS):
-#   TOKYO_SSH=mbarete@203.0.113.10 ./scripts/migrate-vps.sh
-#   TOKYO_SSH=mbarete@203.0.113.10 CUTOVER=1 ./scripts/migrate-vps.sh
+#   TOKYO_SSH=mbarete@203.0.113.10 bash scripts/migrate-vps.sh
+#   TOKYO_SSH=mbarete@203.0.113.10 BACKUP_NAME=backup-YYYYMMDD-HHMMSS CUTOVER=1 bash scripts/migrate-vps.sh
 #
 # Optional settings:
 #   MAINLAND_APP_DIR   Live app checkout on this VPS (/opt/mbarete-app)
@@ -18,6 +19,8 @@
 #   LOCAL_BACKUP_DIR   Mainland backup directory (normally auto-detected)
 #   REHEARSE_PROJECT   Isolated Compose project name (default: generated)
 #   REHEARSE_PORT      Loopback port for rehearsal (3100)
+#   LIVE_HEALTH_URL    Live health endpoint (default: http://127.0.0.1:3000/api/health)
+#   CONTAINER_BACKUP_DIR  Rollback snapshots inside the container (/app/backups)
 #   ENV_MODE           "mainland" keeps this VPS's .env; "source" copies Tokyo's
 #   PAUSE_SOURCE_FOR_BACKUP=1  Pause Tokyo only while its fresh snapshot is made
 #   STOP_SOURCE_AFTER_CUTOVER=1  Stop Tokyo only after mainland is healthy
@@ -34,6 +37,9 @@ SOURCE_BACKUP_DIR="${SOURCE_BACKUP_DIR:-}"
 LOCAL_BACKUP_DIR="${LOCAL_BACKUP_DIR:-}"
 REHEARSE_PROJECT="${REHEARSE_PROJECT:-mbarete-migration-$(date -u +%Y%m%d-%H%M%S)}"
 REHEARSE_PORT="${REHEARSE_PORT:-3100}"
+REHEARSE_HEALTH_URL="${REHEARSE_HEALTH_URL:-http://127.0.0.1:${REHEARSE_PORT}/api/health}"
+LIVE_HEALTH_URL="${LIVE_HEALTH_URL:-http://127.0.0.1:3000/api/health}"
+CONTAINER_BACKUP_DIR="${CONTAINER_BACKUP_DIR:-/app/backups}"
 ENV_MODE="${ENV_MODE:-mainland}"
 CUTOVER="${CUTOVER:-0}"
 PAUSE_SOURCE_FOR_BACKUP="${PAUSE_SOURCE_FOR_BACKUP:-1}"
@@ -59,7 +65,7 @@ done
 docker compose version >/dev/null 2>&1 || die "docker compose v2 is required on the mainland VPS"
 [ -n "$SOURCE" ] || die "set TOKYO_SSH=user@tokyo-host"
 [[ "$SOURCE" =~ ^[A-Za-z0-9._-]+@[A-Za-z0-9._:-]+$ ]] || die "TOKYO_SSH must be user@host"
-for value in "$APP_DIR" "$SOURCE_APP_DIR" "$STAGE" "$SOURCE_BACKUP_DIR" "$LOCAL_BACKUP_DIR"; do
+for value in "$APP_DIR" "$SOURCE_APP_DIR" "$STAGE" "$SOURCE_BACKUP_DIR" "$LOCAL_BACKUP_DIR" "$CONTAINER_BACKUP_DIR"; do
   if [ -n "$value" ]; then
     [[ "$value" =~ ^([A-Za-z]:)?[A-Za-z0-9_./~-]+$ ]] || die "paths may contain only letters, digits, dot, slash, underscore, dash and tilde: $value"
   fi
@@ -67,6 +73,8 @@ done
 [[ "$REHEARSE_PROJECT" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die "invalid REHEARSE_PROJECT"
 [[ "$REHEARSE_PORT" =~ ^[0-9]+$ ]] || die "REHEARSE_PORT must be numeric"
 (( REHEARSE_PORT >= 1024 && REHEARSE_PORT <= 65535 )) || die "REHEARSE_PORT must be 1024–65535"
+[[ "$REHEARSE_HEALTH_URL" =~ ^https?:// ]] || die "REHEARSE_HEALTH_URL must be an HTTP URL"
+[[ "$LIVE_HEALTH_URL" =~ ^https?:// ]] || die "LIVE_HEALTH_URL must be an HTTP URL"
 for flag in "$CUTOVER" "$PAUSE_SOURCE_FOR_BACKUP" "$STOP_SOURCE_AFTER_CUTOVER" "$ROLLBACK"; do
   [[ "$flag" =~ ^[01]$ ]] || die "boolean flags must be 0 or 1"
 done
@@ -75,6 +83,9 @@ done
 [ -d "$APP_DIR/.git" ] || die "MAINLAND_APP_DIR must be a git checkout"
 [ -z "$(git -C "$APP_DIR" status --porcelain)" ] || die "mainland app has uncommitted changes; commit or stash them first"
 MAINLAND_COMMIT="$(git -C "$APP_DIR" rev-parse HEAD)"
+if [ "$CUTOVER" = "1" ] && [ -z "$BACKUP_NAME" ]; then
+  die "CUTOVER=1 requires BACKUP_NAME from a snapshot taken while Tokyo was stopped"
+fi
 
 cleanup() {
   if [ -f "$STAGE/app/docker-compose.yml" ]; then
@@ -114,9 +125,9 @@ backup_volume_path() {
 }
 
 wait_health() {
-  local port="$1" attempt=0
+  local url="$1" attempt=0
   while (( attempt < 60 )); do
-    if curl -fsS --max-time 5 "http://127.0.0.1:${port}/api/health" >/dev/null 2>&1; then
+    if curl -fsS --max-time 5 "$url" >/dev/null 2>&1; then
       return 0
     fi
     attempt=$((attempt + 1))
@@ -132,12 +143,19 @@ if [ -z "$BACKUP_NAME" ]; then
     SOURCE_PAUSED=1
   fi
   log "creating a fresh backup on Tokyo"
-  remote "cd '$SOURCE_APP_DIR' && docker compose exec -T mbarete-app npx tsx scripts/backup-now.ts"
+  if [ "$PAUSE_SOURCE_FOR_BACKUP" = "1" ]; then
+    remote "cd '$SOURCE_APP_DIR' && docker compose run --rm -T mbarete-app npx tsx scripts/backup-now.ts"
+  else
+    remote "cd '$SOURCE_APP_DIR' && docker compose exec -T mbarete-app npx tsx scripts/backup-now.ts"
+  fi
 fi
 
 SOURCE_COMMIT="$(remote "cd '$SOURCE_APP_DIR' && git rev-parse HEAD")"
 [[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]] || die "could not determine Tokyo's app commit"
 [ -z "$(remote "cd '$SOURCE_APP_DIR' && git status --porcelain")" ] || die "Tokyo app has uncommitted changes; commit or stash them first"
+if [ "$CUTOVER" = "1" ]; then
+  [ -z "$(remote "cd '$SOURCE_APP_DIR' && docker compose ps --status running -q mbarete-app")" ] || die "Tokyo's app must remain stopped throughout cutover"
+fi
 
 if [ -z "$SOURCE_BACKUP_DIR" ]; then
   SOURCE_BACKUP_DIR="$(remote 'for vol in mbarete-app_mbarete-backups mbarete_mbarete-backups; do path=$(docker volume inspect -f "{{.Mountpoint}}" "$vol" 2>/dev/null || true); if [ -n "$path" ] && [ -d "$path" ]; then printf "%s" "$path"; break; fi; done')"
@@ -187,15 +205,14 @@ log "starting isolated restore rehearsal in Compose project $REHEARSE_PROJECT"
   cd "$STAGE/app"
   APP_PORT_BIND="127.0.0.1:${REHEARSE_PORT}:3000" docker compose -p "$REHEARSE_PROJECT" up -d --build
 )
-REHEARSE_CONTAINER="$(cd "$STAGE/app" && docker compose -p "$REHEARSE_PROJECT" ps -q mbarete-app)"
-[ -n "$REHEARSE_CONTAINER" ] || die "rehearsal app container did not start"
-docker compose cp "$STAGE/$BACKUP_NAME" "$REHEARSE_CONTAINER:/tmp/migration-restore"
 (
   cd "$STAGE/app"
-  docker compose -p "$REHEARSE_PROJECT" exec -T mbarete-app npx tsx scripts/restore-backup.ts /tmp/migration-restore
-  docker compose -p "$REHEARSE_PROJECT" restart mbarete-app
+  docker compose -p "$REHEARSE_PROJECT" cp "$STAGE/$BACKUP_NAME" mbarete-app:/tmp/migration-restore
+  docker compose -p "$REHEARSE_PROJECT" stop mbarete-app
+  docker compose -p "$REHEARSE_PROJECT" run --rm -T mbarete-app npx tsx scripts/restore-backup.ts /tmp/migration-restore
+  docker compose -p "$REHEARSE_PROJECT" start mbarete-app
 )
-wait_health "$REHEARSE_PORT" || die "restored rehearsal failed its health check"
+wait_health "$REHEARSE_HEALTH_URL" || die "restored rehearsal failed its health check"
 (
   cd "$STAGE/app"
   docker compose -p "$REHEARSE_PROJECT" stop
@@ -227,46 +244,54 @@ rollback_live() {
   git -C "$APP_DIR" reset --hard "$MAINLAND_COMMIT"
   (
     cd "$APP_DIR"
-    docker compose exec -T mbarete-app npx tsx scripts/restore-backup.ts "$ROLLBACK_PATH"
-    docker compose restart mbarete-app
+    docker compose stop mbarete-app
+    docker compose build mbarete-app
+    docker compose run --rm -T mbarete-app npx tsx scripts/restore-backup.ts "$CONTAINER_BACKUP_DIR/$ROLLBACK_NAME"
+    docker compose up -d mbarete-app
   )
-  wait_health 3000 || log "the rollback app did not become healthy; inspect it before retrying"
+  wait_health "$LIVE_HEALTH_URL" || log "the rollback app did not become healthy; inspect it before retrying"
 }
 
-log "stopping the live mainland app for cutover"
+if [ "$MAINLAND_COMMIT" = "$SOURCE_COMMIT" ]; then
+  log "mainland already runs Tokyo's commit; no live code rebuild is needed"
+else
+  log "stopping the live mainland app for its code update"
+  (
+    cd "$APP_DIR"
+    docker compose stop mbarete-app
+  )
+  git -C "$APP_DIR" reset --hard "$SOURCE_COMMIT"
+  if ! (
+    cd "$APP_DIR"
+    docker compose up -d --build
+  ); then
+    log "could not start the Tokyo code on the mainland; restoring the previous code"
+    git -C "$APP_DIR" reset --hard "$MAINLAND_COMMIT"
+    (
+      cd "$APP_DIR"
+      docker compose up -d --build
+    )
+    die "cutover aborted before any live data was restored"
+  fi
+
+  if ! wait_health "$LIVE_HEALTH_URL"; then
+    log "the Tokyo code did not become healthy on the mainland; restoring the previous code"
+    git -C "$APP_DIR" reset --hard "$MAINLAND_COMMIT"
+    (
+      cd "$APP_DIR"
+      docker compose up -d --build
+    )
+    die "cutover aborted before any live data was restored"
+  fi
+fi
 (
   cd "$APP_DIR"
-  docker compose stop mbarete-app
+  docker compose cp "$STAGE/$BACKUP_NAME" mbarete-app:/tmp/migration-restore
 )
-git -C "$APP_DIR" reset --hard "$SOURCE_COMMIT"
 if ! (
   cd "$APP_DIR"
-  docker compose up -d --build
-); then
-  log "could not start the Tokyo code on the mainland; restoring the previous code"
-  git -C "$APP_DIR" reset --hard "$MAINLAND_COMMIT"
-  (
-    cd "$APP_DIR"
-    docker compose up -d --build
-  )
-  die "cutover aborted before any live data was restored"
-fi
-
-LIVE_CONTAINER="$(cd "$APP_DIR" && docker compose ps -q mbarete-app)"
-[ -n "$LIVE_CONTAINER" ] || die "live mainland app container did not start"
-if ! wait_health 3000; then
-  log "the Tokyo code did not become healthy on the mainland; restoring the previous code"
-  git -C "$APP_DIR" reset --hard "$MAINLAND_COMMIT"
-  (
-    cd "$APP_DIR"
-    docker compose up -d --build
-  )
-  die "cutover aborted before any live data was restored"
-fi
-docker compose cp "$STAGE/$BACKUP_NAME" "$LIVE_CONTAINER:/tmp/migration-restore"
-if ! (
-  cd "$APP_DIR"
-  docker compose exec -T mbarete-app npx tsx scripts/restore-backup.ts /tmp/migration-restore
+  docker compose stop mbarete-app
+  docker compose run --rm -T mbarete-app npx tsx scripts/restore-backup.ts /tmp/migration-restore
 ); then
   if [ "$ROLLBACK" = "1" ]; then
     rollback_live || log "rollback failed; use $ROLLBACK_PATH for manual recovery"
@@ -275,9 +300,9 @@ if ! (
 fi
 (
   cd "$APP_DIR"
-  docker compose restart mbarete-app
+  docker compose up -d mbarete-app
 )
-if ! wait_health 3000; then
+if ! wait_health "$LIVE_HEALTH_URL"; then
   if [ "$ROLLBACK" = "1" ]; then
     rollback_live || log "rollback failed; use $ROLLBACK_PATH for manual recovery"
   fi

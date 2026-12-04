@@ -59,6 +59,7 @@ async function main() {
     "INSERT INTO contacts (company_id, type, company_name) SELECT id, 'client', 'GHOST ROW' FROM companies LIMIT 1",
   );
   await fs.writeFile(marker, "tampered content");
+  await fs.writeFile(path.join(uploadsDir, "stale-before-restore.txt"), "not in the backup");
 
   const restoreEnv = { ...process.env, UPLOADS_DIR: uploadsDir };
   const restore = (dir: string) =>
@@ -101,7 +102,18 @@ async function main() {
   if (content !== "original content") fail(`upload not restored: "${content}"`);
   const kept = await fs.readFile(`${uploadsDir}.pre-restore/roundtrip-marker.txt`, "utf8");
   if (kept !== "tampered content") fail("pre-restore safety copy missing or wrong");
+  if (await fs.stat(path.join(uploadsDir, "stale-before-restore.txt")).catch(() => null)) {
+    fail("a stale upload survived the restore");
+  }
+  if (await fs.readFile(`${uploadsDir}.pre-restore/stale-before-restore.txt`, "utf8") !== "not in the backup") {
+    fail("the pre-restore safety copy omitted a file");
+  }
   ok("the intact backup restores rows and files to the backed-up state");
+
+  const repeated = restore(backupPath);
+  if (repeated.status !== 0) fail(`repeated restore failed:\n${repeated.stdout}\n${repeated.stderr}`);
+  if (await fs.readFile(marker, "utf8") !== "original content") fail("repeated restore changed the upload");
+  ok("a repeated restore remains complete and idempotent");
 
   await client.end();
   console.log("BACKUP ROUND-TRIP PASSED");
