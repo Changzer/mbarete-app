@@ -57,10 +57,12 @@ Details worth knowing:
   that backup fails — the snapshot is the undo button the auto-updater
   otherwise lacks. Fresh installs and installs without `BACKUP_DIR` are
   unaffected.
-- **Restoring uploads is a swap, not an overwrite.** The backup's files are
-  staged beside the live directory and swapped in whole; files deleted
-  before the backup was taken cannot linger as leftovers, and the previous
-  state stays at `<uploads>.pre-restore` until you spot-check and delete it.
+- **Restoring uploads is staged, with a file-level rollback.** Incoming and
+  previous files are copied to the writable data volume before the mounted
+  uploads volume's contents are replaced. Stop the web app during this step.
+  Docker keeps the previous state at `/app/data/uploads.pre-restore`; outside
+  Docker it is `<uploads>.pre-restore`. An upload-copy failure puts the previous
+  files back, and the safety copy stays until you spot-check and delete it.
 - **The drill runs in CI.** Every pull request backs up a populated
   database, damages rows and files, proves a corrupted backup is refused
   untouched, and restores the intact one exactly.
@@ -101,11 +103,14 @@ uploads with the snapshot's. Do it on a quiet instance.
 # 1. pick a snapshot
 docker compose exec mbarete-app ls /app/backups
 
-# 2. restore into the running container (app keeps serving; do this at a quiet hour)
-docker compose exec mbarete-app npx tsx scripts/restore-backup.ts /app/backups/backup-20260825-050000
+# 2. stop the web service; Postgres and its volumes stay available
+docker compose stop mbarete-app
 
-# 3. restart so every in-memory cache resets
-docker compose restart mbarete-app
+# 3. restore through a temporary container attached to the same volumes
+docker compose run --rm -T mbarete-app npx tsx scripts/restore-backup.ts /app/backups/backup-20260825-050000
+
+# 4. start the web service after the complete database and file restore
+docker compose start mbarete-app
 ```
 
 ### New server (migration or total loss)

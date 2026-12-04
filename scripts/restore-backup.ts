@@ -3,13 +3,15 @@
  *
  *   npx tsx scripts/restore-backup.ts /app/backups/backup-20260825-050000 [--force] [--skip-uploads]
  *
- * In the container:
- *   docker compose exec mbarete-app npx tsx scripts/restore-backup.ts <dir>
+ * In Docker (with the web service stopped):
+ *   docker compose stop mbarete-app
+ *   docker compose run --rm -T mbarete-app npx tsx scripts/restore-backup.ts <dir>
+ *   docker compose start mbarete-app
  *
  * DESTRUCTIVE: truncates every application table and replaces the rows with
- * the backup's. Run it against a stopped-or-quiet app, never mid-traffic.
- * The full runbook, including restoring onto a brand-new server, is
- * docs/BACKUPS.md.
+ * the backup's. Stop the web app first. In Docker, run this through
+ * `docker compose run --rm -T mbarete-app ...` so the stopped web service and
+ * the restore share the same volumes. The full runbook is docs/BACKUPS.md.
  *
  * Safety rail: the manifest records how many migrations the schema had when
  * the backup was made; a mismatch with the live database aborts unless
@@ -66,6 +68,51 @@ async function copyTree(src: string, dest: string): Promise<number> {
     }
   }
   return n;
+}
+
+async function emptyDirectory(dir: string): Promise<void> {
+  for (const entry of await fs.readdir(dir)) {
+    await fs.rm(path.join(dir, entry), { recursive: true, force: true });
+  }
+}
+
+async function restoreUploads(backupPath: string): Promise<{ files: number; keep: string }> {
+  const uploadsDir = process.env.UPLOADS_DIR ?? path.join(process.cwd(), "uploads");
+  const workRoot =
+    process.env.RESTORE_WORK_DIR ?? process.env.DATABASE_DIR ?? path.dirname(uploadsDir);
+  const name = path.basename(path.resolve(uploadsDir));
+  const staging = path.join(workRoot, `${name}.restore-tmp`);
+  const keep = path.join(workRoot, `${name}.pre-restore`);
+  await fs.mkdir(workRoot, { recursive: true });
+
+  await fs.rm(staging, { recursive: true, force: true });
+  const files = await copyTree(path.join(backupPath, "uploads"), staging);
+
+  await fs.rm(keep, { recursive: true, force: true });
+  if (await fs.stat(uploadsDir).then((s) => s.isDirectory()).catch(() => false)) {
+    await copyTree(uploadsDir, keep);
+  } else {
+    await fs.mkdir(keep, { recursive: true });
+  }
+
+  await fs.mkdir(uploadsDir, { recursive: true });
+  try {
+    await emptyDirectory(uploadsDir);
+    await copyTree(staging, uploadsDir);
+  } catch (error) {
+    try {
+      await emptyDirectory(uploadsDir);
+      await copyTree(keep, uploadsDir);
+    } catch (rollbackError) {
+      throw new AggregateError(
+        [error, rollbackError],
+        `upload restore failed and the previous files could not be put back; their copy is at ${keep}`,
+      );
+    }
+    throw error;
+  }
+  await fs.rm(staging, { recursive: true, force: true });
+  return { files, keep };
 }
 
 async function sha256(file: string): Promise<string> {
@@ -196,22 +243,8 @@ async function main() {
   }
 
   if (!skipUploads) {
-    // Staged, then swapped: the backup's files land in a sibling directory
-    // first, the current uploads move aside whole, and only then does the
-    // staged copy take the live name. Files deleted before the backup was
-    // made cannot linger as unexplained leftovers, and the previous state
-    // survives as .pre-restore until the operator confirms and deletes it.
-    const uploadsDir = process.env.UPLOADS_DIR ?? path.join(process.cwd(), "uploads");
-    const staging = `${uploadsDir}.restore-tmp`;
-    const keep = `${uploadsDir}.pre-restore`;
-    await fs.rm(staging, { recursive: true, force: true });
-    const n = await copyTree(path.join(backupPath, "uploads"), staging);
-    await fs.rm(keep, { recursive: true, force: true });
-    await fs.rename(uploadsDir, keep).catch((err) => {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-    });
-    await fs.rename(staging, uploadsDir);
-    console.log(`[restore] uploads: ${n} files into ${uploadsDir}`);
+    const { files, keep } = await restoreUploads(backupPath);
+    console.log(`[restore] uploads: ${files} files restored`);
     console.log(`[restore] previous uploads kept at ${keep} — delete after a spot check`);
   }
 
