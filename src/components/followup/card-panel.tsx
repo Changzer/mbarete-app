@@ -823,7 +823,9 @@ function ShipmentDocs({ detail }: { detail: FollowupCardDetail }) {
       <section className="flex flex-col gap-3" aria-label={t("dossierTitle")} data-testid="followup-dossier">
         <div className="flex flex-col gap-1">
           <div className="flex items-baseline justify-between gap-2">
-            <h3 className="font-mono text-[11.5px] uppercase tracking-[0.1em] text-sub">{t("dossierTitle")}</h3>
+            <h3 className="font-mono text-[11.5px] uppercase tracking-[0.1em] text-sub">
+              {t("dossierTitle")}{card.customsRegime !== "undecided" ? ` · ${card.customsRegime}` : ""}
+            </h3>
             <span className="font-mono text-[13px] text-ink">
               {card.docsDone}/{card.docsRequired}
             </span>

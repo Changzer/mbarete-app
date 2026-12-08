@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { CheckCircle2, FileUp, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DOSSIER_ITEMS } from "@/lib/dossier";
+import { ALL_DOSSIER_ITEMS } from "@/lib/dossier";
 import { DOSSIER_DOCUMENT_MAX_BYTES, DOSSIER_DOCUMENT_MAX_MB } from "@/lib/upload-limits";
 
 const MAX_FILES = 10;
@@ -115,7 +115,7 @@ export function DossierBulkSort({ orderId }: { orderId: number }) {
       {results.length > 0 ? (
         <ul className="mt-3 flex flex-col gap-1.5" aria-live="polite">
           {results.map((result, index) => {
-            const item = result.kind ? DOSSIER_ITEMS.find((candidate) => candidate.key === result.kind) : undefined;
+            const item = result.kind ? ALL_DOSSIER_ITEMS.find((candidate) => candidate.key === result.kind) : undefined;
             return (
               <li key={`${result.name}-${index}`} className="flex items-start gap-2 text-[12px]" data-testid={`dossier-ai-result-${index}`}>
                 {result.status === "filed" ? (

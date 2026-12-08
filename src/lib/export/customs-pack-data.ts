@@ -4,7 +4,7 @@ import { getProducts } from "@/lib/queries/catalog";
 import { getSupplierOrigins } from "@/lib/queries/contacts";
 import { convert, roundMoney, UnknownCurrencyError } from "@/lib/calculations";
 import { parsePartiesSnapshot, usesFrozenParties } from "@/lib/parties-snapshot";
-import { buildCustomsPack, formatConsignee, type CustomsPack } from "@/lib/customs-pack";
+import { buildCustomsPack, checkMarketDeclarationValue, formatConsignee, type CustomsPack, type MarketDeclarationCheck } from "@/lib/customs-pack";
 import type { CustomsUnit } from "@/lib/customs";
 import { orderClientConsignee } from "@/lib/label-details";
 import { groupBySupplier } from "@/lib/order-groups";
@@ -28,6 +28,7 @@ export function orderCustomsRows<T extends { supplierId: number | null; supplier
 export async function getCustomsPackData(companyId: number, orderId: number): Promise<{
   pack: CustomsPack;
   status: string;
+  declarationCheck: MarketDeclarationCheck;
   /** What the carton labels print besides the pack's marks and lines. */
   labels: { warehouse: string; consignee: string; customsStamp: boolean };
 } | null> {
@@ -70,6 +71,9 @@ export async function getCustomsPackData(companyId: number, orderId: number): Pr
 
   const pack = buildCustomsPack({
     docNo: order.orderNumber,
+    customsRegime: order.customsRegime,
+    marketTransactionNo: order.marketTransactionNo,
+    marketAgencyExport: order.marketAgencyExport,
     contractDate: order.exportContractDate ?? order.createdAt.slice(0, 10),
     exportDate: order.exportDate ?? "",
     customsDeclarationNo: order.customsDeclarationNo ?? "",
@@ -116,6 +120,7 @@ export async function getCustomsPackData(companyId: number, orderId: number): Pr
   return {
     pack,
     status: order.status,
+    declarationCheck: checkMarketDeclarationValue(pack, effectiveRates),
     labels: {
       warehouse: order.labelWarehouse,
       consignee: order.labelConsignee || orderClientConsignee(order, client),

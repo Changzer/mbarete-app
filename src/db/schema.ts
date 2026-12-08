@@ -809,6 +809,11 @@ export const orders = pgTable(
     taxRegime: text("tax_regime", { enum: ["undecided", "rebate", "exempt"] })
       .notNull()
       .default("undecided"),
+    customsRegime: text("customs_regime", { enum: ["undecided", "0110", "1039"] })
+      .notNull()
+      .default("undecided"),
+    marketTransactionNo: text("market_transaction_no"),
+    marketAgencyExport: boolean("market_agency_export").notNull().default(false),
     customsDeclarationNo: text("customs_declaration_no"),
     exportContractDate: date("export_contract_date", { mode: "string" }),
     purchaseContractDate: date("purchase_contract_date", { mode: "string" }),
@@ -990,6 +995,12 @@ export const orderDocuments = pgTable(
         "warehouse_slip",
         "trade_correspondence",
         "loading_video",
+        "market_transaction_list",
+        "market_product_recognition",
+        "market_operator_filing",
+        "market_exemption_filing",
+        "market_agency_export_agreement",
+        "market_agent_export_certificate",
       ],
     })
       .notNull()

@@ -17,12 +17,16 @@ import { updateDossierMeta } from "@/lib/actions/dossier";
 import { DossierBulkSort } from "@/components/orders/dossier-bulk-sort";
 import { DOSSIER_DOCUMENT_MAX_MB, DOSSIER_DOCUMENT_MAX_BYTES } from "@/lib/upload-limits";
 import {
-  DOSSIER_ITEMS,
+  CUSTOMS_REGIMES,
   FAPIAO_TYPES,
   TAX_REGIMES,
+  customsRegimeLabel,
+  dossierItemsFor,
+  type CustomsRegime,
   type DossierStatus,
   type TaxRegime,
 } from "@/lib/dossier";
+import type { MarketDeclarationCheck } from "@/lib/customs-pack";
 
 /**
  * The rebate dossier card: the regime and header the accountant needs,
@@ -33,6 +37,9 @@ import {
 export type DossierMeta = {
   version: number;
   taxRegime: TaxRegime;
+  customsRegime: CustomsRegime;
+  marketTransactionNo: string;
+  marketAgencyExport: boolean;
   customsDeclarationNo: string;
   exportContractDate: string;
   purchaseContractDate: string;
@@ -50,6 +57,7 @@ export function DossierCard({
   suppliersOrigin,
   otherOrigins,
   status,
+  declarationCheck,
   financeOn,
   videoMaxMb,
   aiSort,
@@ -61,6 +69,7 @@ export function DossierCard({
   /** Other suppliers' origins on the order, each declared on its own lines. */
   otherOrigins: string[];
   status: DossierStatus;
+  declarationCheck: MarketDeclarationCheck;
   /** The zip needs the finance module (it carries supplier-side files). */
   financeOn: boolean;
   videoMaxMb: number;
@@ -75,6 +84,9 @@ export function DossierCard({
   const [saveMsg, setSaveMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
   const dirty =
+    form.customsRegime !== meta.customsRegime ||
+    form.marketTransactionNo !== meta.marketTransactionNo ||
+    form.marketAgencyExport !== meta.marketAgencyExport ||
     form.taxRegime !== meta.taxRegime ||
     form.customsDeclarationNo !== meta.customsDeclarationNo ||
     form.exportContractDate !== meta.exportContractDate ||
@@ -91,7 +103,7 @@ export function DossierCard({
     startSave(async () => {
       const result = await updateDossierMeta(orderId, { ...form, version: meta.version });
       if (result.error) {
-        const key = (["customsNo", "date", "futureDate", "conflict"].includes(result.error)
+        const key = (["customsNo", "date", "futureDate", "conflict", "invalid_market_rebate"].includes(result.error)
           ? `error_${result.error}`
           : "error_generic") as "error_generic";
         setSaveMsg({ kind: "error", text: t(key) });
@@ -102,9 +114,10 @@ export function DossierCard({
     });
   }
 
-  const item6 = status.items[5];
-  const canExport = /^\d{18}$/.test(meta.customsDeclarationNo);
-  const set = (field: keyof DossierMeta) => (value: string) => setForm((f) => ({ ...f, [field]: value }));
+  const definitions = dossierItemsFor(form.customsRegime);
+  const item6 = status.items.find((item) => item.key === "supplier_invoice");
+  const canExport = form.customsRegime !== "undecided" && /^\d{18}$/.test(meta.customsDeclarationNo);
+  const set = (field: keyof DossierMeta) => (value: string | boolean) => setForm((f) => ({ ...f, [field]: value }));
 
   return (
     <OrderSection
@@ -119,7 +132,7 @@ export function DossierCard({
           >
             {status.complete
               ? t("complete")
-              : t("progress", { uploaded: status.uploaded, total: DOSSIER_ITEMS.length, outstanding: status.outstanding })}
+              : t("progress", { uploaded: status.uploaded, total: definitions.length, outstanding: status.outstanding })}
           </span>
           {isAdmin && financeOn ? (
             canExport ? (
@@ -144,6 +157,34 @@ export function DossierCard({
       {/* Header: regime, declaration number, the four dates. */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3" data-testid="dossier-meta">
         <div className="flex flex-col gap-1.5 md:col-span-3">
+          <Label htmlFor="customsRegime">{t("customsRegime")}</Label>
+          <Select
+            value={form.customsRegime}
+            onValueChange={(value) => setForm((current) => ({
+              ...current,
+              customsRegime: value as CustomsRegime,
+              taxRegime: value === "1039" ? "exempt" : current.taxRegime,
+            }))}
+          >
+            <SelectTrigger id="customsRegime" data-testid="customs-regime"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {CUSTOMS_REGIMES.map((regime) => (
+                <SelectItem key={regime} value={regime} data-testid={`customs-regime-${regime}`}>
+                  {customsRegimeLabel(regime, locale)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <span className="text-[11px] text-sub">
+            {form.customsRegime === "1039" ? t("marketEligibilityHelp") : t("customsRegimeHelp")}
+          </span>
+          {meta.customsDeclarationNo && meta.customsRegime !== form.customsRegime ? (
+            <span className="rounded-md bg-warn-soft px-3 py-2 text-[11px] text-warn" data-testid="customs-change-warning">
+              {t("customsChangeWarning")}
+            </span>
+          ) : null}
+        </div>
+        <div className="flex flex-col gap-1.5 md:col-span-3">
           <Label>{t("regime")}</Label>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-label={t("regime")}>
             {TAX_REGIMES.map((r) => (
@@ -152,6 +193,7 @@ export function DossierCard({
                 type="button"
                 role="radio"
                 aria-checked={form.taxRegime === r}
+                disabled={form.customsRegime === "1039" && r === "rebate"}
                 onClick={() => set("taxRegime")(r)}
                 className={`rounded-[10px] border px-3 py-2 text-left transition ${
                   form.taxRegime === r ? "border-action bg-action-soft" : "border-line bg-surface-2 hover:border-line-strong"
@@ -164,6 +206,30 @@ export function DossierCard({
             ))}
           </div>
         </div>
+        {form.customsRegime === "1039" ? (
+          <>
+            <TextField
+              id="marketTransactionNo"
+              label={t("marketTransactionNo")}
+              help={t("marketTransactionHelp")}
+              placeholder="MKT-2026-000001"
+              value={form.marketTransactionNo}
+              onChange={set("marketTransactionNo")}
+            />
+            <label className="flex items-start gap-2 rounded-[10px] border border-line bg-surface-2 p-3 text-[13px] md:col-span-2" data-testid="market-agency">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={form.marketAgencyExport}
+                onChange={(event) => set("marketAgencyExport")(event.target.checked)}
+              />
+              <span>
+                <span className="block font-semibold text-ink">{t("marketAgencyExport")}</span>
+                <span className="mt-1 block text-[11px] leading-snug text-sub">{t("marketAgencyHelp")}</span>
+              </span>
+            </label>
+          </>
+        ) : null}
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="customsNo">{t("customsNo")}</Label>
           <Input
@@ -229,7 +295,12 @@ export function DossierCard({
 
       {/* Banners: the decision, the clock, the fapiao risk, the deadlines. */}
       <div className="mt-3 flex flex-col gap-2">
-        {meta.taxRegime === "undecided" ? (
+        {form.customsRegime === "undecided" ? (
+          <p className="rounded-md bg-warn-soft px-3 py-2 text-xs text-warn" data-testid="dossier-banner-customs-undecided">
+            {t("bannerCustomsUndecided")}
+          </p>
+        ) : null}
+        {form.customsRegime !== "1039" && meta.taxRegime === "undecided" ? (
           <p
             className={`rounded-md px-3 py-2 text-xs ${status.undecidedWithExportDate ? "bg-danger-soft text-danger" : "bg-warn-soft text-warn"}`}
             data-testid="dossier-banner-undecided"
@@ -239,12 +310,12 @@ export function DossierCard({
               : t("bannerUndecided")}
           </p>
         ) : null}
-        {item6.status === "risk" ? (
+        {item6?.status === "risk" ? (
           <p className="rounded-md bg-danger-soft px-3 py-2 text-xs text-danger" data-testid="dossier-banner-risk">
             {t("bannerRisk")}
           </p>
         ) : null}
-        {status.deadlines.declareDeadline ? (
+        {form.customsRegime !== "1039" && status.deadlines.declareDeadline ? (
           <div className="flex flex-wrap gap-2 text-[11px]" data-testid="dossier-deadlines">
             {meta.taxRegime === "rebate" && status.deadlines.fxDeadline ? (
               <Badge variant="warning">{t("fxDeadline", { date: status.deadlines.fxDeadline })}</Badge>
@@ -253,14 +324,40 @@ export function DossierCard({
             <span className="self-center text-sub">{t("retention")}</span>
           </div>
         ) : null}
+        {form.customsRegime === "1039" && status.marketFilingMonth ? (
+          <p className="rounded-md bg-action-soft px-3 py-2 text-xs text-action-chrome" data-testid="market-filing-month">
+            {t("marketFilingMonth", { month: status.marketFilingMonth })}
+          </p>
+        ) : null}
+        {form.customsRegime === "1039" ? (
+          <p
+            className={`rounded-md px-3 py-2 text-xs ${declarationCheck.exceeds ? "bg-danger-soft text-danger" : declarationCheck.unverifiable ? "bg-warn-soft text-warn" : "bg-ok-soft text-ok"}`}
+            data-testid="market-ceiling"
+          >
+            {declarationCheck.exceeds
+              ? t("marketCeilingExceeded", { amount: declarationCheck.usdAmount?.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) ?? "—" })
+              : declarationCheck.unverifiable
+                ? t("marketCeilingUnknown")
+                : t("marketCeilingOk", { amount: declarationCheck.usdAmount?.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) ?? "—" })}
+          </p>
+        ) : null}
       </div>
 
       {aiSort ? <DossierBulkSort orderId={orderId} /> : null}
 
-      {/* The nineteen rows. */}
+      {form.customsRegime === "1039" ? (
+        <p className="mt-4 rounded-md bg-surface-2 px-3 py-2 text-[11.5px] leading-relaxed text-sub" data-testid="market-pack-label">
+          {t("marketPackLabel")}
+        </p>
+      ) : null}
       <ul className="mt-4 flex flex-col divide-y divide-line" data-testid="dossier-items">
-        {DOSSIER_ITEMS.map((def) => {
-          const st = status.items[def.n - 1];
+        {definitions.map((def) => {
+          const st = status.items.find((item) => item.key === def.key) ?? {
+            n: def.n,
+            key: def.key,
+            status: def.optional ? "not_applicable" as const : "missing" as const,
+            files: [],
+          };
           return (
             <li key={def.key} className="flex flex-col gap-2 py-2.5 md:flex-row md:items-start md:gap-3" data-testid={`dossier-item-${def.n}`}>
               <div className="flex min-w-0 flex-1 items-start gap-2.5">

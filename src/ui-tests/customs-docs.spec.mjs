@@ -94,7 +94,7 @@ test("each line declares its supplier's place, the marks print everywhere, one l
     const bottle = await product("50ml Foam Pump Bottle", "50毫升泡沫泵瓶", "3923300000");
     const camera = await product("Mini Thumb Digital Camera", "迷你数码相机", "8525890000");
     const [order] = await q(
-      "INSERT INTO orders(company_id,order_number,client_id,status,rates_snapshot,created_by) VALUES ($1,$2,$3,'confirmed','{\"USD\":1,\"CNY\":0.14}',$4) RETURNING id",
+      "INSERT INTO orders(company_id,order_number,client_id,status,customs_regime,rates_snapshot,created_by) VALUES ($1,$2,$3,'confirmed','0110','{\"USD\":1,\"CNY\":0.14}',$4) RETURNING id",
       [company, stamp, client.id, admin.id],
     );
     created.orders.push(order.id);

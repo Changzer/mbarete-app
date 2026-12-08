@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import type { CustomsPack } from "@/lib/customs-pack";
+import { customsRegimeLabel } from "@/lib/dossier";
 
 /**
  * The customs pack as the broker receives it: one workbook, six sheets,
@@ -87,6 +88,12 @@ function summarySheet(wb: ExcelJS.Workbook, pack: CustomsPack) {
   band(ws, "F7:L7", pack.marks.join(" / "), { wrap: true });
   put(ws, "A9", "目的港", { bold: true });
   put(ws, "B9", pack.portOfDestination);
+  put(ws, "E9", "监管方式", { bold: true });
+  band(ws, "F9:L9", customsRegimeLabel(pack.customsRegime, "zh"));
+  if (pack.customsRegime === "1039") {
+    put(ws, "A11", "市场采购交易流水号", { bold: true });
+    band(ws, "B11:L11", pack.marketTransactionNo ?? "");
+  }
 
   const head = ["中文品名", "英文品名", "数量", "单位", "单价", "总金额", "开票工厂", "箱数 CTNS", "毛重 KGS", "净重 KGS", "体积 CBM", "境内货源地"];
   head.forEach((h, i) => put(ws, `${String.fromCharCode(65 + i)}12`, h, { bold: true, border: true, align: "center", wrap: true }));
@@ -315,7 +322,7 @@ function declarationSheet(wb: ExcelJS.Workbook, pack: CustomsPack) {
     [["A6:F6", "生产销售单位：", ""], ["G6:H6", "运输方式", ""], ["I6:L6", "运输工具名称：", ""], ["N6:R6", "提运单号", ""]],
     [["A7:F7", "", pack.companyZh], ["G7:H7", "", "水路运输"], ["I7:L7", "", ""], ["N7:R7", "", ""]],
     [["A8:F8", "发货单位:", ""], ["G8:J8", "贸易方式", ""], ["K8:N8", "征免性质", ""], ["O8:R8", "结汇方式", ""]],
-    [["A9:F9", "", pack.companyZh], ["G9:J9", "", "一般贸易 0110"], ["K9:N9", "", "一般征税"], ["O9:R9", "", pack.payment.replace("/", "")]],
+    [["A9:F9", "", pack.companyZh], ["G9:J9", "", customsRegimeLabel(pack.customsRegime, "zh")], ["K9:N9", "", "一般征税"], ["O9:R9", "", pack.payment.replace("/", "")]],
     [["A10:E10", "许可证号", ""], ["F10:I10", "运抵国（地区）", ""], ["J10:N10", "指运港", ""], ["O10:R10", "境内货源地", ""]],
     [["A11:E11", "", ""], ["F11:I11", "", pack.countryZh], ["J11:N11", "", pack.portOfDestination], ["O11:R11", "", pack.goodsOrigin]],
     [["A12:E12", "批准文号(核销单号）", ""], ["F12:H12", "成交方式", ""], ["I12:K12", "运费", ""], ["L12:N12", "保费", ""], ["O12:R12", "杂费", ""]],
@@ -340,7 +347,12 @@ function declarationSheet(wb: ExcelJS.Workbook, pack: CustomsPack) {
   band(ws, "F17:N17", "", { border: true });
   band(ws, "O17:R17", pack.factories, { border: true, wrap: true });
   band(ws, "A18:R18", "标记唛码及备注", { border: true, bold: true, size: 9 });
-  band(ws, "A19:R19", pack.marks.join("  "), { border: true, wrap: true });
+  band(
+    ws,
+    "A19:R19",
+    `${pack.marks.join("  ")}${pack.customsRegime === "1039" && pack.marketTransactionNo ? `\n市场采购交易流水号：${pack.marketTransactionNo}` : ""}`,
+    { border: true, wrap: true },
+  );
 
   const head: [string, string][] = [
     ["A21:A21", "项号"], ["B21:C21", "商品编号"], ["D21:G21", "商品名称、规格型号"], ["H21:H21", "境内货源地"], ["I21:J21", "数量及单位"],
@@ -417,7 +429,7 @@ function attorneySheet(wb: ExcelJS.Workbook, pack: CustomsPack) {
     ["货物总价", total, "收到单证情况", "合同□  发票□  装箱清单□  提（运）单□  加工贸易手册□  许可证件□  其他"],
     ["进出口日期", pack.exportDate, "报关收费", "人民币：            元"],
     ["提单号", "", "承诺说明", ""],
-    ["贸易方式", "一般贸易", "", ""],
+    ["贸易方式", customsRegimeLabel(pack.customsRegime, "zh", false), "", ""],
     ["原产地/货源地", pack.goodsOrigin, "", ""],
     ["传真电话", pack.phone, "", ""],
     ["其他要求", "", "", ""],

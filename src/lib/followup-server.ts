@@ -16,7 +16,7 @@ import {
 import { getImagesByProduct } from "@/lib/queries/catalog";
 import { localizeField } from "@/lib/localize";
 import type { Locale } from "@/i18n/routing";
-import { computeDossierStatus, DOSSIER_ITEMS, DOSSIER_KINDS, type Responsible, type TaxRegime } from "@/lib/dossier";
+import { computeDossierStatus, DOSSIER_KINDS, dossierItemsFor, type CustomsRegime, type Responsible, type TaxRegime } from "@/lib/dossier";
 import { groupKey, groupLines, parsePayload, utcStampToIso, type FollowupLine } from "@/lib/followup";
 import type { FollowupEntryKind, FollowupStage } from "@/lib/followup-stages";
 
@@ -97,6 +97,7 @@ export type ShipmentCardView = CardCommon & {
   missing: { responsible: Responsible; count: number }[];
   complete: boolean;
   regimeUndecided: boolean;
+  customsRegime: CustomsRegime;
 };
 
 export type FollowupCardView = SupplierCardView | ShipmentCardView;
@@ -237,14 +238,15 @@ async function dossierFor(orderIds: number[]) {
 }
 
 function shipmentDocs(
-  order: { taxRegime: TaxRegime; exportDate: string | null },
+  order: { customsRegime: CustomsRegime; taxRegime: TaxRegime; exportDate: string | null; marketTransactionNo: string | null; marketAgencyExport: boolean },
   hasLines: boolean,
   documents: Parameters<typeof computeDossierStatus>[1],
 ) {
-  const status = computeDossierStatus({ taxRegime: order.taxRegime, exportDate: order.exportDate, hasLines }, documents);
+  const status = computeDossierStatus({ ...order, hasLines }, documents);
+  const definitions = dossierItemsFor(order.customsRegime);
   const missingBy = new Map<Responsible, number>();
   for (const item of status.items) {
-    const def = DOSSIER_ITEMS[item.n - 1];
+    const def = definitions.find((candidate) => candidate.key === item.key)!;
     if (def.optional) continue;
     if (item.status === "missing" || item.status === "risk") {
       missingBy.set(def.responsible, (missingBy.get(def.responsible) ?? 0) + 1);
@@ -259,6 +261,9 @@ type OrderRow = {
   clientId: number;
   status: string;
   taxRegime: TaxRegime;
+  customsRegime: CustomsRegime;
+  marketTransactionNo: string | null;
+  marketAgencyExport: boolean;
   exportDate: string | null;
 };
 
@@ -270,6 +275,9 @@ async function loadOrders(companyId: number, where: ReturnType<typeof and>) {
       clientId: orders.clientId,
       status: orders.status,
       taxRegime: orders.taxRegime,
+      customsRegime: orders.customsRegime,
+      marketTransactionNo: orders.marketTransactionNo,
+      marketAgencyExport: orders.marketAgencyExport,
       exportDate: orders.exportDate,
     })
     .from(orders)
@@ -349,7 +357,8 @@ async function buildViews(companyId: number, orderRows: OrderRow[], cardRows: Ca
         docsRequired: status.required,
         missing,
         complete: status.complete,
-        regimeUndecided: order.taxRegime === "undecided",
+        regimeUndecided: order.taxRegime === "undecided" || order.customsRegime === "undecided",
+        customsRegime: order.customsRegime,
       });
       continue;
     }
@@ -521,8 +530,9 @@ export async function getFollowupCardDetail(
   if (view.kind === "shipment") {
     const documents = (await dossierFor([order.id])).get(order.id) ?? [];
     const { status } = shipmentDocs(order, lines.length > 0, documents);
+    const definitions = dossierItemsFor(order.customsRegime);
     dossier = status.items.map((item) => {
-      const def = DOSSIER_ITEMS[item.n - 1];
+      const def = definitions.find((candidate) => candidate.key === item.key)!;
       return {
         key: def.key,
         zh: def.zh,

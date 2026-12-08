@@ -23,12 +23,17 @@ export function OrderExportButtons({
    * lack China's export code and how many shipment fields are unset, so
    * the agent knows what the broker will find blank. Null hides the button.
    */
-  customs?: { missingCodes: number; missingShipment: number } | null;
+  customs?: {
+    missingCodes: number;
+    missingShipment: number;
+    blockedReason?: "customs_regime_undecided" | "market_value_exceeded" | "market_value_unverifiable";
+  } | null;
 }) {
   const t = useTranslations("orders");
   const locale = useLocale();
 
   const download = (doc: "proforma" | "packing" | "customs" | "labels", format: "xlsx" | "pdf") => {
+    if (doc === "customs" && customs?.blockedReason) return;
     if (
       doc === "customs" &&
       customs &&
@@ -63,7 +68,14 @@ export function OrderExportButtons({
       </Button>
       {customs ? (
         <>
-          <Button variant="outline" size="sm" onClick={() => download("customs", "xlsx")} data-testid="export-customs">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => download("customs", "xlsx")}
+            disabled={!!customs.blockedReason}
+            title={customs.blockedReason ? t(`customsBlocked_${customs.blockedReason}`) : undefined}
+            data-testid="export-customs"
+          >
             {t("exportCustoms")}
           </Button>
           {/* One label per carton for the forwarder's warehouse: marks, 报关件, box number. */}

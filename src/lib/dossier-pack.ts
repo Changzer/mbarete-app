@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { DOSSIER_ITEMS, type DossierStatus, type TaxRegime, type Deadlines } from "@/lib/dossier";
+import { customsRegimeLabel, dossierItemsFor, type CustomsRegime, type DossierStatus, type TaxRegime, type Deadlines } from "@/lib/dossier";
 
 /**
  * The pure half of the dossier zip: names, the 目录 rows, the README and
@@ -9,9 +9,11 @@ import { DOSSIER_ITEMS, type DossierStatus, type TaxRegime, type Deadlines } fro
 export type DossierEntry = { name: string; data: string | Buffer };
 
 export type DossierManifest = {
-  version: 1;
+  version: 2;
   order: { id: number; number: string; customsDeclarationNo: string | null };
+  customsRegime: CustomsRegime;
   regime: TaxRegime;
+  marketTransactionNo?: string | null;
   generatedAt: string;
   generatedBy: { id: number; email: string };
   /** sha256 over the numbered document files only — stable across regenerations. */
@@ -69,9 +71,23 @@ const NOTE_ZH: Record<number, string> = {
   19: "工厂车间视频、货物装箱视频（佐证）",
 };
 
-export function catalogRows(status: DossierStatus, fileNames: Map<number, string[]>): CatalogRow[] {
-  return DOSSIER_ITEMS.map((def) => {
-    const st = status.items[def.n - 1];
+const MARKET_NOTE_ZH: Record<string, string> = {
+  customs_declaration: "报关行出具",
+  market_transaction_list: "联网信息平台交易清单及流水记录；交易流水号不能替代证据文件",
+  market_product_recognition: "商品通过适用认定体系的记录；不能由系统推定",
+  market_operator_filing: "市场采购贸易经营者备案证据",
+  market_exemption_filing: "出口报关次月增值税纳税申报期内办理；出口日期未填写时暂不适用",
+  market_agency_export_agreement: "仅委托代理出口时归集",
+  market_agent_export_certificate: "仅委托代理出口时归集",
+};
+
+export function catalogRows(
+  status: DossierStatus,
+  fileNames: Map<number, string[]>,
+  customsRegime: CustomsRegime = "0110",
+): CatalogRow[] {
+  return dossierItemsFor(customsRegime).map((def) => {
+    const st = status.items.find((item) => item.key === def.key)!;
     const present = st.status === "uploaded" || st.status === "auto";
     return {
       n: def.n,
@@ -79,7 +95,7 @@ export function catalogRows(status: DossierStatus, fileNames: Map<number, string
       en: def.en,
       check: present ? "✓" : "✗",
       status: st.status,
-      note: NOTE_ZH[def.n] ?? "",
+      note: customsRegime === "1039" ? MARKET_NOTE_ZH[def.key] ?? "" : NOTE_ZH[def.n] ?? "",
       files: (fileNames.get(def.n) ?? []).join("; "),
     };
   });
@@ -111,12 +127,47 @@ export function buildDossierReadme(input: {
   companyName: string;
   orderNumber: string;
   customsDeclarationNo: string | null;
+  customsRegime?: CustomsRegime;
   regime: TaxRegime;
+  marketTransactionNo?: string | null;
+  marketFilingMonth?: string | null;
   deadlines: Deadlines;
   exportDate: string | null;
   generatedAt: string;
   digest: string;
 }): string {
+  if (input.customsRegime === "1039") {
+    const no = input.customsDeclarationNo ?? "（未填写 / not set）";
+    const transaction = input.marketTransactionNo || "（未填写 / not set）";
+    const filing = input.marketFilingMonth
+      ? `出口日期已记录：请在 ${input.marketFilingMonth} 的增值税纳税申报期内办理市场采购出口免税申报；本系统不推定固定日历截止日。`
+      : "出口日期尚未填写：出口后应在报关次月的增值税纳税申报期内办理市场采购出口免税申报。";
+    return [
+      `市场采购1039单证归集（内部核对清单，非19项退税/免税备案单证清单） — ${input.companyName}`,
+      `报关单号 / Customs declaration no.: ${no}`,
+      `订单号 / Order: ${input.orderNumber}`,
+      `监管方式 / Customs regime: ${customsRegimeLabel("1039", "zh")} / ${customsRegimeLabel("1039", "en")}`,
+      `市场采购交易流水号 / Market transaction no.: ${transaction}`,
+      `生成时间 / Generated: ${input.generatedAt}`,
+      "",
+      "【说明】",
+      "本包用于归集市场采购贸易的交易、商品认定、经营者备案、免税申报及适用的代理出口证据，不替代人工审核或平台申报。",
+      "不得以未上传进项发票为由套用一般贸易的专票、免税普票或视同内销规则；商品认定和平台交易证据仍是必需的。",
+      filing,
+      "",
+      "[Notes]",
+      "1039 market-procurement evidence pack (internal checklist; not the 19-item general-trade rebate/exemption filing list).",
+      "This pack collects transaction, product-recognition, operator-registration, exemption-filing and applicable agency evidence. It does not determine eligibility or perform filing.",
+      "No purchase fapiao is required by this internal checklist, but transaction and product-recognition evidence remain mandatory.",
+      input.marketFilingMonth
+        ? `Export date is recorded: handle the market-procurement exemption filing during the VAT filing period of ${input.marketFilingMonth}; no exact calendar-day deadline is inferred.`
+        : "After export, handle the exemption filing during the following month's VAT filing period.",
+      "",
+      "manifest.json  每个文件的 SHA-256 哈希 / SHA-256 per file",
+      `单证摘要 / Documents digest: ${input.digest}`,
+      "",
+    ].join("\r\n");
+  }
   const no = input.customsDeclarationNo ?? "（未填写 / not set）";
   const fx = input.deadlines.fxDeadline ?? "—";
   const declare = input.deadlines.declareDeadline ?? "—";

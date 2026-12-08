@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildCustomsPack, formatConsignee, mainGoodsOrigin, shippingMarkLines, splitCompanyName, type CustomsPackInput } from "./customs-pack";
+import { buildCustomsPack, checkMarketDeclarationValue, formatConsignee, mainGoodsOrigin, shippingMarkLines, splitCompanyName, type CustomsPackInput } from "./customs-pack";
 
 const base: CustomsPackInput = {
   docNo: "ORD-20260524-001",
@@ -129,4 +129,20 @@ test("consignee details include the client's full address and contact block", ()
     "Tax ID: 80012345-6",
   ]);
   assert.equal(formatConsignee({ companyName: "Client", boothLocation: "Client address" }), "Client\nClient address");
+});
+
+test("1039 declaration value: USD 150,000 passes and one cent over blocks", () => {
+  const atLimit = buildCustomsPack({ ...base, customsRegime: "1039", lines: [{ ...base.lines[0], amount: 100000 }, { ...base.lines[1], amount: 50000 }] });
+  assert.deepEqual(checkMarketDeclarationValue(atLimit, { USD: 1 }), { usdAmount: 150000, unverifiable: false, exceeds: false });
+  assert.equal(atLimit.customsRegime, "1039");
+  assert.equal(atLimit.marketAgencyExport, false);
+  const overLimit = buildCustomsPack({ ...base, customsRegime: "1039", marketAgencyExport: true, lines: [{ ...base.lines[0], amount: 150000.005 }] });
+  assert.deepEqual(checkMarketDeclarationValue(overLimit, { USD: 1 }), { usdAmount: 150000.01, unverifiable: false, exceeds: true });
+  assert.equal(overLimit.marketAgencyExport, true);
+});
+
+test("1039 declaration value uses stored rates and names an unverifiable conversion", () => {
+  const cnyPack = buildCustomsPack({ ...base, customsRegime: "1039", currency: "CNY", lines: [{ ...base.lines[0], amount: 1071428.57 }] });
+  assert.deepEqual(checkMarketDeclarationValue(cnyPack, { CNY: 0.14, USD: 1 }), { usdAmount: 150000, unverifiable: false, exceeds: false });
+  assert.deepEqual(checkMarketDeclarationValue(cnyPack, {}), { usdAmount: null, unverifiable: true, exceeds: false });
 });

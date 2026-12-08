@@ -6,7 +6,7 @@ import { getOrderFinanceRows, parseRatesSnapshot, getExchangeRates } from "@/lib
 import { getUserNames } from "@/lib/queries/users";
 import { getBankAccounts, getCompanyProfile } from "@/lib/queries/settings";
 import type { Locale } from "@/i18n/routing";
-import { computeOrderFinanceView, formatCbm } from "@/lib/calculations";
+import { computeOrderFinanceView, convert, formatCbm, roundMoney, UnknownCurrencyError } from "@/lib/calculations";
 import { computeSupplierBalances } from "@/lib/supplier-balances";
 import { isTailongAccount } from "@/lib/operating-cash";
 import { groupBySupplier } from "@/lib/order-groups";
@@ -34,7 +34,7 @@ import { orderClientConsignee } from "@/lib/label-details";
 import { lastLabelWarehouse } from "@/lib/queries/orders";
 import { requireUser, requireModulePage, getCompanyModules } from "@/lib/authz";
 import { getSupplierOrigins } from "@/lib/queries/contacts";
-import { mainGoodsOrigin } from "@/lib/customs-pack";
+import { checkMarketDeclarationValue, mainGoodsOrigin } from "@/lib/customs-pack";
 
 const STATUS_VARIANT = {
   draft: "secondary",
@@ -88,10 +88,31 @@ export default async function OrderDetailPage({
     label: g.supplierName ?? catalogT("supplierUnknown"),
   }));
 
+  const merchandiseAmount = roundMoney(rows.reduce((sum, row) => {
+    if (row.sellCurrency === order.displayCurrency) return sum + roundMoney(row.sellTotal);
+    try {
+      return sum + roundMoney(convert(row.sellTotal, row.sellCurrency, order.displayCurrency, effectiveRates));
+    } catch (error) {
+      if (error instanceof UnknownCurrencyError) return sum + roundMoney(row.sellTotal);
+      throw error;
+    }
+  }, 0));
+  const declarationCheck = checkMarketDeclarationValue(
+    { currency: order.displayCurrency, totals: { amount: merchandiseAmount } },
+    effectiveRates,
+  );
+
   // The rebate dossier: the accountant's checklist judged on this order's
   // documents. The zip itself is admin + finance, like the accountant pack.
   const dossierStatus = computeDossierStatus(
-    { taxRegime: order.taxRegime as TaxRegime, exportDate: order.exportDate ?? null, hasLines: rows.length > 0 },
+    {
+      customsRegime: order.customsRegime,
+      taxRegime: order.taxRegime as TaxRegime,
+      exportDate: order.exportDate ?? null,
+      hasLines: rows.length > 0,
+      marketTransactionNo: order.marketTransactionNo,
+      marketAgencyExport: order.marketAgencyExport,
+    },
     finance.documents
       .filter((d) => DOSSIER_KINDS.includes(d.kind))
       .map((d) => ({
@@ -222,6 +243,13 @@ export default async function OrderDetailPage({
                       missingCodes: rows.filter((r) => !/^\d{10}$/.test(cnCodeByProduct.get(r.productId) ?? "")).length,
                       missingShipment: [order.portOfLoading, order.portOfDestination, order.destinationCountry, order.goodsOrigin || suppliersOrigin, order.exportDate ?? ""]
                         .filter((v) => !v).length,
+                      blockedReason: order.customsRegime === "undecided"
+                        ? "customs_regime_undecided"
+                        : order.customsRegime === "1039" && declarationCheck.exceeds
+                          ? "market_value_exceeded"
+                          : order.customsRegime === "1039" && declarationCheck.unverifiable
+                            ? "market_value_unverifiable"
+                            : undefined,
                     }
                   : null
               }
@@ -463,6 +491,9 @@ export default async function OrderDetailPage({
           meta={{
             version: order.version,
             taxRegime: order.taxRegime as TaxRegime,
+            customsRegime: order.customsRegime,
+            marketTransactionNo: order.marketTransactionNo ?? "",
+            marketAgencyExport: order.marketAgencyExport,
             customsDeclarationNo: order.customsDeclarationNo ?? "",
             exportContractDate: order.exportContractDate ?? "",
             purchaseContractDate: order.purchaseContractDate ?? "",
@@ -476,6 +507,7 @@ export default async function OrderDetailPage({
           suppliersOrigin={suppliersOrigin}
           otherOrigins={otherOrigins}
           status={dossierStatus}
+          declarationCheck={declarationCheck}
           financeOn={!!modules.finance}
           videoMaxMb={DOSSIER_VIDEO_MAX_MB}
           aiSort={visionProvider() !== null}

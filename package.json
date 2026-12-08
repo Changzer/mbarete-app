@@ -26,6 +26,7 @@
     "test:supplier-migration": "tsx scripts/test-order-supplier-migration.ts",
     "test:supplier-payment-migration": "tsx scripts/test-supplier-payment-migration.ts",
     "test:cny-migration": "tsx scripts/test-cny-migration.ts",
+    "test:market-procurement": "tsx scripts/test-market-procurement-migration.ts",
     "test:tailong-migration": "tsx scripts/test-tailong-cash-migration.ts",
     "test:bank-ledger-migration": "tsx scripts/test-bank-ledger-migration.ts",
     "test:landed-cost": "node --test src/ui-tests/landed-cost.spec.mjs",
@@ -42,6 +43,7 @@
     "test:bank-statement": "node --test src/ui-tests/bank-statement.spec.mjs",
     "test:tasks": "node --test src/ui-tests/tasks.spec.mjs",
     "test:customs": "node --test src/ui-tests/customs-docs.spec.mjs",
+    "test:market-procurement-ui": "node --test src/ui-tests/market-procurement.spec.mjs",
     "test:nas-setup": "node --test src/ui-tests/nas-setup.spec.mjs",
     "test:assistant": "node --test src/ui-tests/assistant.spec.mjs"
   },

@@ -252,6 +252,7 @@ test("a booth capture becomes a product, an order, a quote and an invoice", asyn
     // ── 7. Confirming turns the same order into a proforma invoice ───────
     await page.getByRole("button", { name: "Confirm Order" }).click();
     await page.getByText("Confirmed").first().waitFor({ timeout: 15_000 });
+    await sql.query("UPDATE orders SET customs_regime='0110' WHERE id=$1", [orderId]);
 
     const confirmedList = await exportedSheet(context, orderId);
     assert.match(confirmedList.text, /Packing list/, "confirmed export is still a packing list");

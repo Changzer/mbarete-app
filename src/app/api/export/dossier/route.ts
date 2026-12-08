@@ -4,7 +4,7 @@ import { Readable } from "stream";
 import { companyLifecycleBlock, sessionUser, requireModuleAction } from "@/lib/authz";
 import { makeLimiter } from "@/lib/rate-limit";
 import { routing, type Locale } from "@/i18n/routing";
-import { assembleDossier } from "@/lib/dossier-server";
+import { assembleDossier, DossierRegimeUndecidedError } from "@/lib/dossier-server";
 
 /**
  * GET /api/export/dossier?order=<id>[&locale=en|zh]
@@ -37,12 +37,20 @@ export async function GET(request: NextRequest) {
     ? (localeParam as Locale)
     : routing.defaultLocale;
 
-  const dossier = await assembleDossier({
-    companyId: user.companyId,
-    orderId,
-    locale,
-    generatedBy: { id: user.id, email: user.email },
-  });
+  let dossier: Awaited<ReturnType<typeof assembleDossier>>;
+  try {
+    dossier = await assembleDossier({
+      companyId: user.companyId,
+      orderId,
+      locale,
+      generatedBy: { id: user.id, email: user.email },
+    });
+  } catch (error) {
+    if (error instanceof DossierRegimeUndecidedError) {
+      return NextResponse.json({ error: "customs_regime_undecided" }, { status: 409 });
+    }
+    throw error;
+  }
   if (!dossier) return new NextResponse("Not found", { status: 404 });
 
   const archive = new ZipArchive({ zlib: { level: 6 } });

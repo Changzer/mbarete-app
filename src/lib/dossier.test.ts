@@ -2,13 +2,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   DOSSIER_ITEMS,
+  MARKET_DOSSIER_ITEMS,
   CUSTOMS_NO,
   addMonths,
   computeDeadlines,
   computeDossierStatus,
+  customsRegimeLabel,
   dossierFileName,
   dossierFolderName,
+  marketExemptionFilingMonth,
+  validateRegimeCombination,
   type DossierDocument,
+  type DossierStatusInput,
 } from "./dossier";
 
 const doc = (kind: string, fapiaoType: string | null = null, id = 1): DossierDocument => ({
@@ -20,7 +25,7 @@ const doc = (kind: string, fapiaoType: string | null = null, id = 1): DossierDoc
   sizeBytes: 10,
 });
 const status = (regime: "undecided" | "rebate" | "exempt", docs: DossierDocument[], exportDate: string | null = null) =>
-  computeDossierStatus({ taxRegime: regime, exportDate, hasLines: true }, docs);
+  computeDossierStatus({ customsRegime: "0110", taxRegime: regime, exportDate, hasLines: true, marketTransactionNo: null, marketAgencyExport: false }, docs);
 const item6 = (s: ReturnType<typeof status>) => s.items.find((i) => i.n === 6)!;
 
 test("the accountant's nineteen rows, numbered and keyed once", () => {
@@ -89,7 +94,7 @@ test("the proforma is automatic, the optional items never block, and complete me
   assert.equal(asExempt.complete, true);
   assert.equal(item6(asExempt).warning, "exempt_but_special");
   // No lines yet: the proforma cannot be generated, so it is missing.
-  const noLines = computeDossierStatus({ taxRegime: "rebate", exportDate: null, hasLines: false }, []);
+  const noLines = computeDossierStatus({ customsRegime: "0110", taxRegime: "rebate", exportDate: null, hasLines: false, marketTransactionNo: null, marketAgencyExport: false }, []);
   assert.equal(noLines.items.find((i) => i.n === 8)!.status, "missing");
 });
 
@@ -121,4 +126,92 @@ test("dossier file names carry the item number and Chinese label, and shed any p
   assert.equal(dossierFileName(bl, "../../etc/passwd"), "04_提单_passwd");
   assert.equal(dossierFileName(bl, "C:\\\\scans\\\\BL 001.pdf"), "04_提单_BL 001.pdf");
   assert.equal(dossierFileName(bl, ""), "04_提单_file");
+});
+
+const marketStatus = (
+  docs: DossierDocument[],
+  overrides: Partial<DossierStatusInput> = {},
+) => computeDossierStatus({
+  customsRegime: "1039",
+  taxRegime: "exempt",
+  exportDate: null,
+  hasLines: true,
+  marketTransactionNo: "MKT-001",
+  marketAgencyExport: false,
+  ...overrides,
+}, docs);
+
+const marketEvidence = (excluded: Record<string, boolean> = {}) =>
+  ["customs_declaration", "market_transaction_list", "market_product_recognition", "market_operator_filing", "market_exemption_filing", "market_agency_export_agreement", "market_agent_export_certificate"]
+    .filter((kind) => !excluded[kind])
+    .map((kind, index) => doc(kind, null, index + 1));
+
+test("1039 is exemption, never rebate, with canonical customs labels", () => {
+  assert.equal(validateRegimeCombination("1039", "rebate"), "invalid_market_rebate");
+  assert.equal(validateRegimeCombination("1039", "exempt"), null);
+  assert.equal(validateRegimeCombination("1039", "undecided"), null);
+  assert.equal(validateRegimeCombination("0110", "rebate"), null);
+  assert.equal(customsRegimeLabel("0110", "zh"), "一般贸易 0110");
+  assert.equal(customsRegimeLabel("1039", "zh"), "市场采购 1039");
+  assert.equal(customsRegimeLabel("1039", "zh", false), "市场采购");
+  assert.equal(customsRegimeLabel("1039", "en"), "Market procurement 1039");
+});
+
+test("1039 missing transaction or recognition blocks completeness without inventing a fapiao warning", () => {
+  assert.equal(MARKET_DOSSIER_ITEMS.some((item) => item.key === "supplier_invoice"), false);
+  const missingTransaction = marketStatus(marketEvidence({ market_transaction_list: true }));
+  assert.equal(missingTransaction.complete, false);
+  assert.equal(missingTransaction.items.find((item) => item.key === "market_transaction_list")?.status, "missing");
+  const missingRecognition = marketStatus(marketEvidence({ market_product_recognition: true }));
+  assert.equal(missingRecognition.complete, false);
+  assert.equal(missingRecognition.items.find((item) => item.key === "market_product_recognition")?.status, "missing");
+  assert.equal(missingRecognition.items.some((item) => item.warning === "no_fapiao_deemed_domestic"), false);
+  assert.equal(missingRecognition.items.some((item) => item.key === "supplier_invoice"), false);
+});
+
+test("1039 requires transaction metadata and every applicable evidence file, but no supplier fapiao", () => {
+  const docs = marketEvidence({ market_exemption_filing: true, market_agency_export_agreement: true, market_agent_export_certificate: true });
+  assert.equal(marketStatus(docs, { marketTransactionNo: "  " }).complete, false);
+  assert.equal(marketStatus(docs, { exportDate: "2026-06-15" }).complete, false);
+  const withOperatorInvoice = marketStatus([...marketEvidence(), doc("supplier_invoice", "none", 99)], { exportDate: "2026-06-15" });
+  assert.equal(withOperatorInvoice.complete, true);
+  assert.equal(withOperatorInvoice.items.some((item) => item.warning), false);
+});
+
+test("1039 agency and post-export documents apply only when their conditions hold", () => {
+  const docs = marketEvidence({ market_exemption_filing: true, market_agency_export_agreement: true, market_agent_export_certificate: true });
+  const beforeExport = marketStatus(docs);
+  assert.equal(beforeExport.items.find((item) => item.key === "market_exemption_filing")?.status, "not_applicable");
+  assert.equal(beforeExport.items.find((item) => item.key === "market_agency_export_agreement")?.status, "not_applicable");
+  assert.equal(beforeExport.required, 4);
+  assert.equal(beforeExport.complete, true);
+  const agencyIncomplete = marketStatus(docs, { marketAgencyExport: true, exportDate: "2026-06-15" });
+  assert.equal(agencyIncomplete.complete, false);
+  assert.equal(agencyIncomplete.outstanding, 3);
+  const agencyComplete = marketStatus(marketEvidence(), { marketAgencyExport: true, exportDate: "2026-06-15" });
+  assert.equal(agencyComplete.complete, true);
+  assert.equal(agencyComplete.required, 7);
+});
+
+test("1039 exemption filing uses the following VAT filing month, not general-trade deadlines", () => {
+  assert.equal(marketExemptionFilingMonth("2026-06-15"), "2026-07");
+  assert.equal(marketExemptionFilingMonth("2026-12-15"), "2027-01");
+  assert.equal(marketExemptionFilingMonth("bad"), null);
+  const status = marketStatus(marketEvidence(), { exportDate: "2026-12-15" });
+  assert.equal(status.marketFilingMonth, "2027-01");
+  assert.equal(status.items.some((item) => item.warning === "no_fapiao_deemed_domestic"), false);
+});
+
+test("an undecided customs regime never completes, even with every 0110 document", () => {
+  const docs = DOSSIER_ITEMS.map((item, index) => doc(item.key, item.key === "supplier_invoice" ? "special" : null, index + 1));
+  const status = computeDossierStatus({
+    customsRegime: "undecided",
+    taxRegime: "rebate",
+    exportDate: "2026-06-15",
+    hasLines: true,
+    marketTransactionNo: null,
+    marketAgencyExport: false,
+  }, docs);
+  assert.equal(status.complete, false);
+  assert.equal(status.undecidedWithExportDate, true);
 });
