@@ -118,7 +118,7 @@ test("1039 records evidence without fapiao, gates customs exports and rejects cr
     for (const field of ["customsRegime", "marketTransactionNo", "marketAgencyExport"]) assert.ok(history.includes(field), `history includes ${field}`);
 
     const actionBody = actionRequest.postData() ?? "";
-    const craftedBody = actionBody.replace("taxRegime=exempt", "taxRegime=rebate");
+    const craftedBody = actionBody.replace('"taxRegime":"exempt"', '"taxRegime":"rebate"');
     assert.notEqual(craftedBody, actionBody, "the captured action can be changed into a crafted 1039+rebate request");
     const crafted = await context.request.post(actionRequest.url(), {
       headers: actionRequest.headers(),
