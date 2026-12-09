@@ -38,7 +38,7 @@ jobs:
 
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:16-alpine
@@ -79,6 +79,7 @@ jobs:
       - run: npm run test:supplier-migration
       - run: npm run test:supplier-payment-migration
       - run: npm run test:cny-migration
+      - run: npm run test:market-procurement
       - run: npm run test:tailong-migration
       - run: npm run test:bank-ledger-migration
       - run: npm run check:isolation
@@ -209,6 +210,10 @@ jobs:
       # one carton label per box.
       - run: npm run test:customs
         if: ${{ !cancelled() && steps.start_app.outcome == 'success' }}
+      - run: npm run test:market-procurement-ui
+        if: ${{ !cancelled() && steps.start_app.outcome == 'success' }}
+        env:
+          UPLOADS_DIR: ${{ runner.temp }}/uploads
       # The two-command NAS setup against the running app: the server script
       # opens a pairing, the NAS script hands its key over, the key lands
       # read-only, and the first copy runs through that very line.

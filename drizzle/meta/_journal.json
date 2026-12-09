@@ -330,6 +330,13 @@
       "when": 1795877922124,
       "tag": "0046_explicit-bank-ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796745564343,
+      "tag": "0047_market-procurement",
+      "breakpoints": true
     }
   ]
 }

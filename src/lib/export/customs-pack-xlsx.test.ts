@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import ExcelJS from "exceljs";
-import { buildCustomsPack } from "../customs-pack";
+import { buildCustomsPack, type CustomsPackInput } from "../customs-pack";
 import { buildCustomsPackXlsx } from "./customs-pack-xlsx";
 
-const pack = buildCustomsPack({
+const packInput: CustomsPackInput = {
   docNo: "ORD-20260524-001",
   contractDate: "2026-03-10",
   exportDate: "2026-05-24",
@@ -32,11 +32,12 @@ const pack = buildCustomsPack({
       quantity: 2200, unitPrice: 21.0232, amount: 46251, cartons: 225, grossKg: 10686.5, cbm: 50.77, supplier: "临沂某工厂", goodsOrigin: "山东省临沂市",
     },
   ],
-});
+};
+const pack = buildCustomsPack(packInput);
 
-async function load() {
+async function load(input = pack) {
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load((await buildCustomsPackXlsx(pack)) as unknown as ArrayBuffer);
+  await wb.xlsx.load((await buildCustomsPackXlsx(input)) as unknown as ArrayBuffer);
   return wb;
 }
 
@@ -112,5 +113,26 @@ test("the 委托书 carries the seller's half of the agreement", async () => {
   const all = text((await load()).getWorksheet("委托书")!);
   for (const fact of ["代理报关委托书", "委托报关协议", "义乌玻汭进出口有限公司", "TPE环保汽车脚垫", "3918909000", "USD 46,251.00", "一般贸易", "山东省临沂市", "2026-05-24", "+8619550534361"]) {
     assert.ok(all.includes(fact), `委托书 names ${fact}`);
+  }
+});
+
+test("1039 uses market-procurement labels and transaction metadata without hard-coded general trade", async () => {
+  const marketPack = buildCustomsPack({
+    ...packInput,
+    customsRegime: "1039",
+    marketTransactionNo: "MKT-2026-000001",
+    marketAgencyExport: true,
+  });
+  const wb = await load(marketPack);
+  const declaration = text(wb.getWorksheet("报关单")!);
+  const attorney = text(wb.getWorksheet("委托书")!);
+  const summary = text(wb.getWorksheet("出货清单")!);
+  assert.ok(declaration.includes("市场采购 1039"));
+  assert.ok(declaration.includes("MKT-2026-000001"));
+  assert.ok(attorney.includes("市场采购"));
+  assert.ok(summary.includes("市场采购 1039"));
+  assert.ok(summary.includes("MKT-2026-000001"));
+  for (const sheet of wb.worksheets) {
+    assert.ok(!text(sheet).includes("一般贸易"), `${sheet.name} must not retain general-trade mode`);
   }
 });

@@ -18,13 +18,13 @@ import {
   UnsupportedFileTypeError,
 } from "@/lib/uploads";
 import {
-  DOSSIER_ITEMS,
   DOSSIER_KINDS,
   FAPIAO_TYPES,
   computeDossierStatus,
   dossierFileName,
   dossierFolderName,
   dossierItem,
+  dossierItemsFor,
   type FapiaoType,
   type TaxRegime,
 } from "@/lib/dossier";
@@ -106,6 +106,8 @@ export async function storeDossierDocument(
   return {};
 }
 
+export class DossierRegimeUndecidedError extends Error {}
+
 export type AssembledDossier = {
   folder: string;
   entries: DossierEntry[];
@@ -114,7 +116,7 @@ export type AssembledDossier = {
 
 /**
  * The zip's contents for one order: numbered documents, an auto-generated
- * proforma when none was uploaded, the 目录 workbook, README and manifest.
+ * proforma for 0110 when none was uploaded, the 目录 workbook, README and manifest.
  * Stored paths are claims, not rights: each must resolve inside the uploads
  * volume and exist, or it is left out and the 目录 shows ✗.
  */
@@ -131,6 +133,7 @@ export async function assembleDossier(opts: {
     .limit(1)
     .then(one);
   if (!order) return null;
+  if (order.customsRegime === "undecided") throw new DossierRegimeUndecidedError();
   const [{ lines }] = await db
     .select({ lines: sql<number>`count(*)::int` })
     .from(orderItems)
@@ -142,6 +145,8 @@ export async function assembleDossier(opts: {
   const profile = await getCompanyProfile(opts.companyId);
 
   const regime = order.taxRegime as TaxRegime;
+  const customsRegime = order.customsRegime;
+  const definitions = dossierItemsFor(customsRegime);
   const dossierDocs = docs
     .filter((d) => DOSSIER_KINDS.includes(d.kind))
     .map((d) => ({
@@ -171,7 +176,7 @@ export async function assembleDossier(opts: {
     return unique;
   };
 
-  for (const def of DOSSIER_ITEMS) {
+  for (const def of definitions) {
     for (const d of dossierDocs.filter((x) => x.kind === def.key)) {
       const rel = d.path.replace(/^\/uploads\//, "");
       const resolved = path.resolve(base, rel);
@@ -185,8 +190,8 @@ export async function assembleDossier(opts: {
   }
 
   // Item 8: the proforma the system prints, when nobody uploaded a signed one.
-  const proforma = DOSSIER_ITEMS.find((i) => i.auto)!;
-  if (!present.has(proforma.n) && lines > 0) {
+  const proforma = definitions.find((i) => i.auto);
+  if (proforma && !present.has(proforma.n) && lines > 0) {
     const data = await getOrderExportData(opts.companyId, order.id, opts.locale);
     if (data) {
       const pdf = await buildOrderPdf(data);
@@ -199,7 +204,14 @@ export async function assembleDossier(opts: {
   // files have gone missing on disk.
   const inZip = dossierDocs.filter((d) => present.has(dossierItem(d.kind)?.n ?? -1));
   const status = computeDossierStatus(
-    { taxRegime: regime, exportDate: order.exportDate ?? null, hasLines: lines > 0 },
+    {
+      customsRegime,
+      taxRegime: regime,
+      exportDate: order.exportDate ?? null,
+      hasLines: lines > 0,
+      marketTransactionNo: order.marketTransactionNo,
+      marketAgencyExport: order.marketAgencyExport,
+    },
     inZip,
   );
 
@@ -210,10 +222,16 @@ export async function assembleDossier(opts: {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("单证目录");
   ws.columns = [{ width: 6 }, { width: 22 }, { width: 30 }, { width: 8 }, { width: 16 }, { width: 44 }, { width: 50 }];
-  ws.addRow(["出口退税/免税-单证资料表 / Export rebate dossier"]);
+  ws.addRow([
+    customsRegime === "1039"
+      ? "市场采购1039单证归集 / 1039 market-procurement evidence pack"
+      : "出口退税/免税-单证资料表 / Export rebate dossier",
+  ]);
   ws.addRow([`报关单号 / Customs declaration no.: ${order.customsDeclarationNo ?? ""}`]);
   ws.addRow([`订单号 / Order: ${order.orderNumber}`]);
-  ws.addRow([`申报方式 / Regime: ${regime}`]);
+  ws.addRow([`监管方式 / Customs regime: ${customsRegime}`]);
+  ws.addRow([`税务处理 / Tax treatment: ${regime}`]);
+  if (customsRegime === "1039") ws.addRow([`市场采购交易流水号 / Market transaction no.: ${order.marketTransactionNo ?? ""}`]);
   ws.addRow([
     `外销合同日期 ${order.exportContractDate ?? ""}`,
     `工厂合同日期 ${order.purchaseContractDate ?? ""}`,
@@ -223,7 +241,7 @@ export async function assembleDossier(opts: {
   ws.addRow([]);
   const header = ws.addRow(["#", "目录", "Item", "勾选", "状态 / Status", "特别注意事项", "文件 / Files"]);
   header.font = { bold: true };
-  for (const row of catalogRows(status, namesByItem)) {
+  for (const row of catalogRows(status, namesByItem, customsRegime)) {
     ws.addRow([row.n, row.zh, row.en, row.check, row.status, row.note, row.files]);
   }
   ws.addRow([]);
@@ -235,7 +253,10 @@ export async function assembleDossier(opts: {
     companyName: profile?.companyName ?? "",
     orderNumber: order.orderNumber,
     customsDeclarationNo: order.customsDeclarationNo,
+    customsRegime,
     regime,
+    marketTransactionNo: order.marketTransactionNo,
+    marketFilingMonth: status.marketFilingMonth,
     deadlines: status.deadlines,
     exportDate: order.exportDate ?? null,
     generatedAt,
@@ -244,9 +265,11 @@ export async function assembleDossier(opts: {
   put("README.txt", readme);
 
   const manifest: DossierManifest = {
-    version: 1,
+    version: 2,
     order: { id: order.id, number: order.orderNumber, customsDeclarationNo: order.customsDeclarationNo },
+    customsRegime,
     regime,
+    marketTransactionNo: customsRegime === "1039" ? order.marketTransactionNo : undefined,
     generatedAt,
     generatedBy: opts.generatedBy,
     digest,

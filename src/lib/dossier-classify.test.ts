@@ -113,3 +113,18 @@ test("Kimi document extraction is classified and the remote file is deleted", as
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+test("1039 evidence kinds are fileable without letting AI make legal decisions", () => {
+  for (const kind of [
+    "market_transaction_list",
+    "market_product_recognition",
+    "market_operator_filing",
+    "market_exemption_filing",
+    "market_agency_export_agreement",
+    "market_agent_export_certificate",
+  ]) {
+    const result = sanitizeDossierClassification(raw({ kind }));
+    assert.equal(result.kind, kind);
+    assert.deepEqual(Object.keys(result), ["kind", "fapiaoType", "reason"]);
+  }
+});

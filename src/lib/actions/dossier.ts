@@ -7,7 +7,7 @@ import { orders } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { requireUser, requireModuleAction } from "@/lib/authz";
 import { logOrderEvent } from "@/lib/order-log";
-import { CUSTOMS_NO, TAX_REGIMES } from "@/lib/dossier";
+import { CUSTOMS_NO, CUSTOMS_REGIMES, TAX_REGIMES, validateRegimeCombination, type CustomsRegime, type TaxRegime } from "@/lib/dossier";
 import { DESTINATION_COUNTRY_CODES } from "@/lib/customs";
 
 /**
@@ -27,6 +27,9 @@ const optionalDate = z.union([isoDate, z.literal("")]).transform((v) => (v === "
 const metaInput = z.object({
   version: z.number().int().min(1),
   taxRegime: z.enum(TAX_REGIMES as [string, ...string[]]),
+  customsRegime: z.enum(CUSTOMS_REGIMES as [string, ...string[]]),
+  marketTransactionNo: z.string().trim().max(120).transform((v) => v || null),
+  marketAgencyExport: z.boolean(),
   customsDeclarationNo: z
     .string()
     .trim()
@@ -85,6 +88,8 @@ export async function updateDossierMeta(orderId: number, input: unknown): Promis
     return { error: "invalid" };
   }
   const data = parsed.data;
+  const combinationError = validateRegimeCombination(data.customsRegime as CustomsRegime, data.taxRegime as TaxRegime);
+  if (combinationError) return { error: combinationError };
   // The export date is a fact from the declaration; a date ahead of today is a typo.
   const today = new Date().toISOString().slice(0, 10);
   if (data.exportDate && data.exportDate > today) return { error: "futureDate" };
@@ -100,6 +105,9 @@ export async function updateDossierMeta(orderId: number, input: unknown): Promis
 
   const fields = [
     ["taxRegime", before.taxRegime, data.taxRegime],
+    ["customsRegime", before.customsRegime, data.customsRegime],
+    ["marketTransactionNo", before.marketTransactionNo, data.marketTransactionNo],
+    ["marketAgencyExport", before.marketAgencyExport, data.marketAgencyExport],
     ["customsDeclarationNo", before.customsDeclarationNo, data.customsDeclarationNo],
     ["exportContractDate", before.exportContractDate, data.exportContractDate],
     ["purchaseContractDate", before.purchaseContractDate, data.purchaseContractDate],
@@ -119,6 +127,9 @@ export async function updateDossierMeta(orderId: number, input: unknown): Promis
     .update(orders)
     .set({
       taxRegime: data.taxRegime as (typeof orders.$inferInsert)["taxRegime"],
+      customsRegime: data.customsRegime as (typeof orders.$inferInsert)["customsRegime"],
+      marketTransactionNo: data.marketTransactionNo,
+      marketAgencyExport: data.marketAgencyExport,
       customsDeclarationNo: data.customsDeclarationNo,
       exportContractDate: data.exportContractDate,
       purchaseContractDate: data.purchaseContractDate,

@@ -490,7 +490,10 @@ function ShipmentTile({
       data-card={card.id}
     >
       <span className="block">
-        <span className="block font-mono text-[14px] font-semibold text-ink">{card.orderNumber}</span>
+        <span className="flex items-center gap-2 font-mono text-[14px] font-semibold text-ink">
+          {card.orderNumber}
+          {card.customsRegime !== "undecided" ? <span className="rounded bg-action-soft px-1.5 py-0.5 text-[10px] text-action-chrome">{card.customsRegime}</span> : null}
+        </span>
         <span className="block truncate text-[12px] text-sub">
           {card.clientName}
           {card.shippedOn ? ` · ${t("shippedOn", { date: formatDay(card.shippedOn, locale) })}` : ""}

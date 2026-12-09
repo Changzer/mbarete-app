@@ -1,4 +1,5 @@
-import { roundMoney } from "@/lib/calculations";
+import { convert, roundMoney, UnknownCurrencyError, type CurrencyRates } from "@/lib/calculations";
+import type { CustomsRegime } from "@/lib/dossier";
 import {
   CUSTOMS_UNIT_LABEL,
   DESTINATION_COUNTRIES,
@@ -42,6 +43,9 @@ export type CustomsPackLineInput = {
 
 export type CustomsPackInput = {
   docNo: string;
+  customsRegime?: CustomsRegime;
+  marketTransactionNo?: string | null;
+  marketAgencyExport?: boolean;
   /** YYYY-MM-DD; the contract's own date. */
   contractDate: string;
   /** YYYY-MM-DD or ""; loading, invoice and shipment date. */
@@ -76,6 +80,9 @@ export type CustomsPackLine = CustomsPackLineInput & {
 };
 
 export type CustomsPack = Omit<CustomsPackInput, "lines" | "companyName" | "shippingMarks"> & {
+  customsRegime: CustomsRegime;
+  marketTransactionNo: string | null;
+  marketAgencyExport: boolean;
   /** The marks as printed: the order's lines, or ["N/M"]. */
   marks: string[];
   companyZh: string;
@@ -109,6 +116,30 @@ export type CustomsPack = Omit<CustomsPackInput, "lines" | "companyName" | "ship
 };
 
 const CJK = /[㐀-鿿]/;
+
+export const MARKET_DECLARATION_USD_LIMIT = 150_000;
+
+export type MarketDeclarationCheck = {
+  usdAmount: number | null;
+  unverifiable: boolean;
+  exceeds: boolean;
+};
+
+export function checkMarketDeclarationValue(
+  pack: Pick<CustomsPack, "currency"> & { totals: { amount: number } },
+  rates: CurrencyRates,
+): MarketDeclarationCheck {
+  let usdAmount: number;
+  try {
+    usdAmount = roundMoney(
+      pack.currency === "USD" ? pack.totals.amount : convert(pack.totals.amount, pack.currency, "USD", rates),
+    );
+  } catch (error) {
+    if (error instanceof UnknownCurrencyError) return { usdAmount: null, unverifiable: true, exceeds: false };
+    throw error;
+  }
+  return { usdAmount, unverifiable: false, exceeds: usdAmount > MARKET_DECLARATION_USD_LIMIT };
+}
 
 /**
  * The company name in each language. The profile holds one name, often
@@ -207,10 +238,20 @@ export function buildCustomsPack(input: CustomsPackInput): CustomsPack {
   const firstTerm = input.paymentTerms[0] ?? "";
   const payment = /t\s*\/?\s*t/i.test(firstTerm) || firstTerm === "" ? "T/T" : firstTerm;
 
-  const { companyName: _unused, shippingMarks, ...rest } = input;
+  const {
+    companyName: _unused,
+    shippingMarks,
+    customsRegime = "0110",
+    marketTransactionNo = null,
+    marketAgencyExport = false,
+    ...rest
+  } = input;
   void _unused;
   return {
     ...rest,
+    customsRegime,
+    marketTransactionNo,
+    marketAgencyExport,
     goodsOrigin,
     marks: shippingMarkLines(shippingMarks),
     companyZh,

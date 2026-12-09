@@ -18,10 +18,16 @@
  *
  * No money math lives here. A later phase may estimate 应退税额 =
  * 专票不含税金额 × 退税率 (capped at 3% on a 3% 专票); deliberately not built.
+ *
+ * These invoice rules belong to 0110. MARKET_DOSSIER_ITEMS is the independent
+ * 1039 evidence workflow and never falls back to the general-trade fapiao rules.
  */
 
 export type TaxRegime = "undecided" | "rebate" | "exempt";
 export const TAX_REGIMES: readonly TaxRegime[] = ["undecided", "rebate", "exempt"];
+
+export type CustomsRegime = "undecided" | "0110" | "1039";
+export const CUSTOMS_REGIMES: readonly CustomsRegime[] = ["undecided", "0110", "1039"];
 
 export type FapiaoType = "special" | "special_3" | "ordinary_exempt" | "none";
 export const FAPIAO_TYPES: readonly FapiaoType[] = ["special", "special_3", "ordinary_exempt", "none"];
@@ -77,14 +83,47 @@ export const DOSSIER_ITEMS: readonly DossierItem[] = [
   item(19, "loading_video", "视频", "Videos (factory floor, loading)", "company", { optional: true, video: true }),
 ];
 
-export const DOSSIER_KINDS = DOSSIER_ITEMS.map((i) => i.key);
+export const MARKET_DOSSIER_ITEMS: readonly DossierItem[] = [
+  item(1, "customs_declaration", "报关单", "Customs declaration", "forwarder"),
+  item(2, "market_transaction_list", "市场采购交易清单／交易流水记录", "Market transaction list / transaction record", "company"),
+  item(3, "market_product_recognition", "市场采购商品认定记录", "Market-procurement product recognition record", "company"),
+  item(4, "market_operator_filing", "市场采购贸易经营者备案凭证", "Market-procurement operator registration evidence", "company"),
+  item(5, "market_exemption_filing", "市场采购出口免税申报记录", "Market-procurement exemption filing record", "accountant"),
+  item(6, "market_agency_export_agreement", "委托代理出口货物协议", "Agency export agreement", "company"),
+  item(7, "market_agent_export_certificate", "代理出口货物证明", "Agent export certificate", "accountant"),
+];
+
+export const ALL_DOSSIER_ITEMS: readonly DossierItem[] = [...DOSSIER_ITEMS, ...MARKET_DOSSIER_ITEMS];
+export const DOSSIER_KINDS = ALL_DOSSIER_ITEMS.map((i) => i.key);
+
+export function dossierItemsFor(customsRegime: CustomsRegime): readonly DossierItem[] {
+  return customsRegime === "1039" ? MARKET_DOSSIER_ITEMS : DOSSIER_ITEMS;
+}
 
 export function dossierItem(key: string): DossierItem | undefined {
-  return DOSSIER_ITEMS.find((i) => i.key === key);
+  return ALL_DOSSIER_ITEMS.find((i) => i.key === key);
 }
 
 /** The 18-digit customs declaration number, or nothing. */
 export const CUSTOMS_NO = /^\d{18}$/;
+
+const REGIME_LABELS = {
+  undecided: { short: "未确定", full: "未确定", en: "Undecided" },
+  "0110": { short: "一般贸易", full: "一般贸易 0110", en: "General trade 0110" },
+  "1039": { short: "市场采购", full: "市场采购 1039", en: "Market procurement 1039" },
+} as const;
+
+export function customsRegimeLabel(regime: CustomsRegime, locale: string, full = true): string {
+  const label = REGIME_LABELS[regime];
+  return locale === "zh" ? (full ? label.full : label.short) : label.en;
+}
+
+export function validateRegimeCombination(
+  customsRegime: CustomsRegime,
+  taxRegime: TaxRegime,
+): "invalid_market_rebate" | null {
+  return customsRegime === "1039" && taxRegime === "rebate" ? "invalid_market_rebate" : null;
+}
 
 export type DossierDocument = {
   id: number;
@@ -121,6 +160,15 @@ export type Deadlines = {
   filingDays: 15;
 };
 
+export type DossierStatusInput = {
+  customsRegime: CustomsRegime;
+  taxRegime: TaxRegime;
+  exportDate: string | null;
+  hasLines: boolean;
+  marketTransactionNo: string | null;
+  marketAgencyExport: boolean;
+};
+
 export type DossierStatus = {
   items: ItemState[];
   /** Items satisfied: uploaded, or auto-generated. */
@@ -133,6 +181,8 @@ export type DossierStatus = {
   deadlines: Deadlines;
   /** The regime has not been chosen while the 36-month clock is already running. */
   undecidedWithExportDate: boolean;
+  /** YYYY-MM of the following VAT filing period for 1039; never an invented day. */
+  marketFilingMonth: string | null;
 };
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -185,12 +235,30 @@ function invoiceState(regime: TaxRegime, files: DossierDocument[]): Pick<ItemSta
   return { status: "uploaded" };
 }
 
+export function marketExemptionFilingMonth(exportDate: string | null | undefined): string | null {
+  return exportDate ? addMonths(exportDate, 1)?.slice(0, 7) ?? null : null;
+}
+
 export function computeDossierStatus(
-  order: { taxRegime: TaxRegime; exportDate: string | null; hasLines: boolean },
+  order: DossierStatusInput,
   documents: DossierDocument[],
 ): DossierStatus {
-  const items: ItemState[] = DOSSIER_ITEMS.map((def) => {
+  const definitions = dossierItemsFor(order.customsRegime);
+  const items: ItemState[] = definitions.map((def) => {
     const files = documents.filter((d) => d.kind === def.key);
+    if (order.customsRegime === "1039") {
+      if (def.key === "market_exemption_filing" && !order.exportDate) {
+        return { n: def.n, key: def.key, status: "not_applicable", files };
+      }
+      if ((def.key === "market_agency_export_agreement" || def.key === "market_agent_export_certificate") && !order.marketAgencyExport) {
+        return { n: def.n, key: def.key, status: "not_applicable", files };
+      }
+      if (def.key === "market_transaction_list") {
+        const ready = files.length > 0 && !!order.marketTransactionNo?.trim();
+        return { n: def.n, key: def.key, status: ready ? "uploaded" : "missing", files };
+      }
+      return { n: def.n, key: def.key, status: files.length > 0 ? "uploaded" : "missing", files };
+    }
     if (def.key === "supplier_invoice") {
       return { n: def.n, key: def.key, files, ...invoiceState(order.taxRegime, files) };
     }
@@ -199,18 +267,22 @@ export function computeDossierStatus(
     if (def.optional) return { n: def.n, key: def.key, status: "not_applicable", files };
     return { n: def.n, key: def.key, status: "missing", files };
   });
-  const requiredItems = items.filter((i) => !DOSSIER_ITEMS[i.n - 1].optional);
+  const requiredItems = items.filter((item) => {
+    const def = definitions.find((candidate) => candidate.key === item.key)!;
+    return !def.optional && item.status !== "not_applicable";
+  });
   const uploaded = items.filter((i) => i.status === "uploaded" || i.status === "auto").length;
   const outstanding = requiredItems.filter((i) => i.status === "missing" || i.status === "risk").length;
-  const undecided = order.taxRegime === "undecided";
+  const undecided = order.customsRegime === "undecided" || order.taxRegime === "undecided";
   return {
     items,
     uploaded,
     required: requiredItems.length,
     outstanding,
-    complete: !undecided && outstanding === 0,
+    complete: !undecided && !validateRegimeCombination(order.customsRegime, order.taxRegime) && outstanding === 0,
     deadlines: computeDeadlines(order.exportDate),
     undecidedWithExportDate: undecided && !!order.exportDate,
+    marketFilingMonth: order.customsRegime === "1039" ? marketExemptionFilingMonth(order.exportDate) : null,
   };
 }
 

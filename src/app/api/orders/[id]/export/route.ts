@@ -113,6 +113,17 @@ export async function GET(
     if (customs.status !== "confirmed" && customs.status !== "shipped") {
       return new NextResponse("Conflict", { status: 409 });
     }
+    if (customs.pack.customsRegime === "undecided") {
+      return NextResponse.json({ error: "customs_regime_undecided" }, { status: 409 });
+    }
+    if (customs.pack.customsRegime === "1039") {
+      if (customs.declarationCheck.exceeds) {
+        return NextResponse.json({ error: "market_value_exceeded" }, { status: 409 });
+      }
+      if (customs.declarationCheck.unverifiable) {
+        return NextResponse.json({ error: "market_value_unverifiable" }, { status: 409 });
+      }
+    }
     const body = await buildCustomsPackXlsx(customs.pack);
     const number = (customs.pack.docNo || `order-${orderId}`).trim();
     const ascii = `${number.replace(/[^A-Za-z0-9._-]+/g, "_") || `order-${orderId}`}_customs-pack`;

@@ -56,7 +56,7 @@ test("supplier cards move, carry the next step and who, and shipped orders track
     };
     const order = async (status) => {
       const [row] = await q(
-        "INSERT INTO orders(company_id,order_number,client_id,status,rates_snapshot,created_by) VALUES ($1,$2,$3,$4,'{\"USD\":1,\"CNY\":0.14}',$5) RETURNING id, order_number",
+        "INSERT INTO orders(company_id,order_number,client_id,status,customs_regime,rates_snapshot,created_by) VALUES ($1,$2,$3,$4,'0110','{\"USD\":1,\"CNY\":0.14}',$5) RETURNING id, order_number",
         [company, `${stamp}-${created.orders.length}`, client, status, admin.id],
       );
       created.orders.push(row.id);

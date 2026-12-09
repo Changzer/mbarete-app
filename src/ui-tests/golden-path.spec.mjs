@@ -265,6 +265,8 @@ test("a booth capture becomes a product, an order, a quote and an invoice", asyn
     // The shipment facts go in the dossier; the customs pack carries them.
     await page.getByTestId("export-customs").waitFor();
     await openOrderSection(page, "dossier-card");
+    await page.getByTestId("customs-regime").click();
+    await page.getByTestId("customs-regime-0110").click();
     await page.locator("#portOfLoading").fill("Ningbo, CN");
     await page.locator("#portOfDestination").fill("Montevideo, UY");
     await page.getByTestId("destinationCountry").click();

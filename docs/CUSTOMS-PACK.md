@@ -5,6 +5,27 @@ confirmed or shipped order: **Order page → Customs pack (Excel)**. It mirrors
 the files Mbarete has filed with, sheet for sheet, so the broker reads it
 without relearning anything.
 
+## Customs regime and the 1039 ceiling
+
+The declaration and 委托书 use one canonical trade-mode mapping: **一般贸易 /
+一般贸易 0110** for 0110 and **市场采购 / 市场采购 1039** for 1039. Unrelated
+fields such as 征免性质 are not relabeled. A 1039 order also carries its platform
+transaction number in the shipment summary and declaration remarks.
+
+An undecided customs regime blocks `doc=customs` with HTTP 409 but does not
+block carton labels. For 1039, the same route checks the whole declaration's
+merchandise total against **USD 150,000**, including multi-container orders and
+without adding unrelated operating expenses. Exactly USD 150,000 passes; one
+cent over fails. Conversion uses the order's stored/effective rates, never a live
+FX service. An unavailable conversion produces a visible unverifiable warning
+and a conflict response rather than silently passing. Proforma, packing-list and
+carton-label downloads are independent.
+
+The app does not infer eligibility, apply simplified declaration, or split an
+order to evade the ceiling. **One order still has one customs declaration/dossier;
+orders requiring separate 0110 and 1039 declarations need a separate
+declaration-level project.**
+
 | Sheet | What it is |
 | --- | --- |
 | 出货清单 | Shipment summary: contract no., invoicing factories, consignee, goods origin, marks, loading date, port of destination, one line per product with Chinese and English names, quantity, unit, price, amount, factory, cartons, gross/net weight, CBM, its own 境内货源地, and totals. |
@@ -12,7 +33,7 @@ without relearning anything.
 | pck | Packing list, English: the marks, cartons, G.W., N.W., MEAS per line and in total. |
 | 合同 | Sales contract: buyer, seller, contract no. and date, goods, shipping marks, shipment date, ±5 % quantity, ports, the order's notes as freight and other terms, payment. |
 | 报关单 | Draft export declaration: ports, dates, 运抵国, 境内货源地, 成交方式, packages, weights, factories, 标记唛码, and per line China's 10-digit code (商品编号), Chinese name, its 境内货源地, quantity and unit, 最终目的国, price, amount, currency, then each line's 申报要素. |
-| 委托书 | 代理报关委托书 and 委托报关协议, the letter a forwarder needs before declaring in the company's name (dossier item 02), in the brokers' association wording. The seller's half is filled — company, main goods and code, total, export date, 一般贸易, origin, phone; the forwarder's half, the service choices and the stamps are left for the people who sign. |
+| 委托书 | 代理报关委托书 and 委托报关协议, the letter a forwarder needs before declaring in the company's name (dossier item 02), in the brokers' association wording. The seller's half is filled — company, main goods and code, total, export date, the active trade-mode label, origin, phone; the forwarder's half, the service choices and the stamps are left for the people who sign. |
 
 **Carton labels (PDF)**, next to the pack and on the order's Carton labels
 card: one label per carton, two to an A4 sheet — the marks as the title, a
@@ -64,8 +85,8 @@ orders, logged.
   declaration and the English name for the contract and invoice), address,
   phone, incoterms (成交方式), payment terms. Confirmed orders use the parties
   frozen at confirmation, like every other document.
-- **Fixed defaults:** 水路运输, 一般贸易 0110, 一般征税, 纸箱, 照章征税, N/M
-  when there are no marks.
+- **Fixed defaults:** 水路运输, 一般征税, 纸箱, 照章征税, N/M when there are no
+  marks. Trade mode comes from the order's customs regime, not a fixed default.
 
 ## What prints blank
 

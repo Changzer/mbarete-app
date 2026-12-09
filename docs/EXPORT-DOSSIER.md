@@ -5,7 +5,58 @@ rebate or exemption with. The app never files anything; it collects the
 documents against the accountant's checklist, tells you what is missing or
 risky, and exports the folder she asked for, named by the 报关单号.
 
-## The rules it follows (effective 2026-01-01)
+## Customs supervision: 0110 and 1039 are separate
+
+Every order has an independent customs regime (`undecided | 0110 | 1039`) and
+tax treatment (`undecided | rebate | exempt`). Migration 0047 backfills existing
+orders to **0110**, the route their existing documents already assumed; newly
+created orders default to **undecided**. A `1039 + rebate` combination is refused
+by the server action and database constraint. Selecting 1039 selects exemption;
+returning to 0110 reapplies the ordinary general-trade checks without assuming
+rebate eligibility.
+
+The general-trade checklist and rules below apply to **0110 only**. In
+particular, a missing purchase fapiao under 1039 does not produce the 0110
+`no_fapiao_deemed_domestic` risk. No fapiao is not evidence of 1039 eligibility:
+transaction and product-recognition evidence are still required.
+
+### 1039 market-procurement evidence pack
+
+This is an internal evidence checklist, **not** the 19-item general-trade
+rebate/exemption filing list:
+
+| Evidence | When it blocks completeness |
+|---|---|
+| 报关单 / customs declaration | Always required once it exists. |
+| 市场采购交易清单／交易流水记录 | Always required, together with the transaction number. The number alone is not a substitute for the file. |
+| 市场采购商品认定记录 | Always required; the app never infers recognition. |
+| 市场采购贸易经营者备案凭证 | Required operator/company evidence. |
+| 市场采购出口免税申报记录 | Required once `exportDate` is present; not yet applicable before export. |
+| 委托代理出口货物协议 | Required only when `market_agency_export = true`. |
+| 代理出口货物证明 | Required only when `market_agency_export = true`. |
+
+Selecting 1039 records an actual route, not eligibility for a factory-direct
+purchase, an address, multiple suppliers, or an HS code. Editing it after a
+declaration number exists changes only the app record, not the filed customs
+declaration. There is no automatic simplified declaration or chapter-level
+aggregation; real order lines remain in the workbook for the broker.
+
+After export, the reminder is the following month's VAT filing period
+(`出口报关次月的增值税纳税申报期`), stored as `YYYY-MM`. The app does not invent an
+exact day, show the rebate FX deadline, or apply the general-trade 36-month and
+10-year wording to 1039.
+
+1039 ZIPs use a separate catalog and bilingual README and manifest **version 2**,
+including `customsRegime` and `marketTransactionNo`. Existing 0110 files retain
+their names and digest semantics; version 2 does not change the digest of the
+same 0110 document bytes.
+
+**Boundary:** the app still models one customs declaration/dossier per order. A
+customer order needing separate 0110 and 1039 declarations is not supported and
+must be handled by a separate declaration-level project, not by silently mixing
+regimes or splitting a 1039 declaration to evade its ceiling.
+
+## The 0110 rules it follows (effective 2026-01-01)
 
 - 《财政部 税务总局关于出口业务增值税和消费税政策的公告》(2026年第11号) — policy;
   replaced 财税〔2012〕39号.
@@ -37,7 +88,7 @@ Deadlines, all from the export date on the declaration:
 - Giving up a rebate or exemption locks the company out of re-applying for 36
   months, so the regime is a real decision.
 
-## The checklist
+## The 0110 checklist
 
 The accountant's sheet, 《出口退税/免税-单证资料表》, item by item. The list
 is identical for a rebate and an exemption; only item 6 changes.
@@ -64,8 +115,10 @@ is identical for a rebate and an exemption; only item 6 changes.
 | 18 | 贸易往来记录 | 企业 | optional supporting evidence |
 | 19 | 视频 | 企业 | optional; mp4/mov/webm up to `DOSSIER_VIDEO_MAX_MB` (default 250) |
 
-Header fields stored on the order: regime, 报关单号 (18 digits), 外销合同日期,
-工厂合同日期, 入库日期, 出库日期(申报日期) = the export date.
+Header fields stored on the order: customs regime, tax regime, 报关单号 (18 digits),
+外销合同日期, 工厂合同日期, 入库日期, 出库日期(申报日期) = the export date. For 1039,
+`market_transaction_no` and `market_agency_export` are stored separately and all
+changes keep translated old/new history.
 
 ## Where it lives
 
