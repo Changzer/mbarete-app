@@ -86,6 +86,16 @@ test("a proforma uses the current catalog photo after it replaces an old cropped
     const embedded = workbook.getImage(images[0].imageId);
     const stats = await sharp(Buffer.from(embedded.buffer)).stats();
     assert.ok(stats.channels[1].mean > stats.channels[0].mean + 50, "the embedded pixels are the green replacement, not the old red crop");
+
+    await page.goto(`${BASE}/en/orders/${orderId}/proforma`);
+    const thumb = page.getByTestId("proforma-thumb").first();
+    await thumb.waitFor();
+    const display = await thumb.evaluate((image) => ({
+      width: image.getBoundingClientRect().width,
+      height: image.getBoundingClientRect().height,
+      objectFit: getComputedStyle(image).objectFit,
+    }));
+    assert.deepEqual(display, { width: 64, height: 64, objectFit: "contain" }, "64px thumbnails show the whole product without cover cropping");
     await context.close();
   } finally {
     if (orderId) {
