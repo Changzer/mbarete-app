@@ -1,5 +1,6 @@
 import { getTranslations } from "next-intl/server";
-import { getCategories, getProducts, getImagesByProduct } from "@/lib/queries/catalog";
+import { getCategories, getProducts, getImageDetailsByProduct } from "@/lib/queries/catalog";
+import { currentProductThumbPath } from "@/lib/queries/current-thumb";
 import { getContactsByType } from "@/lib/queries/contacts";
 import { getExchangeRates } from "@/lib/queries/orders";
 import { localizeField } from "@/lib/localize";
@@ -25,11 +26,11 @@ export default async function NewOrderPage({
     getContactsByType(companyId, "supplier"),
     getExchangeRates(companyId),
   ]);
-  const imagesByProduct = await getImagesByProduct(products.map((p) => p.id));
+  const imagesByProduct = await getImageDetailsByProduct(products.map((p) => p.id));
 
   const categoryMap = new Map(categories.map((c) => [c.id, c]));
 
-  const builderProducts: BuilderProduct[] = products.map((p) => {
+  const builderProducts: BuilderProduct[] = await Promise.all(products.map(async (p) => {
     const cat = categoryMap.get(p.categoryId);
     return {
       id: p.id,
@@ -37,7 +38,7 @@ export default async function NewOrderPage({
       name: localizeField(locale as Locale, p.nameEn, p.nameZh),
       categoryId: p.categoryId,
       categoryName: cat ? localizeField(locale as Locale, cat.nameEn, cat.nameZh) : "",
-      thumbPath: p.thumbPath || imagesByProduct.get(p.id)?.[0] || null,
+      thumbPath: await currentProductThumbPath(p, imagesByProduct.get(p.id) ?? []),
       supplierId: p.supplierId,
       price: p.price,
       supplierVatPct: p.supplierVatPct,
@@ -50,7 +51,7 @@ export default async function NewOrderPage({
       cbm: p.cbm,
       dimensionSource: p.dimensionSource,
     };
-  });
+  }));
 
   const builderCategories = categories.map((c) => ({
     id: c.id,

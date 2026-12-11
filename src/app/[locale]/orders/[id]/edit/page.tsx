@@ -3,7 +3,8 @@ import { redirect } from "@/i18n/navigation";
 import { isEditable } from "@/lib/order-status";
 import { getTranslations } from "next-intl/server";
 import { getOrderById, getExchangeRates } from "@/lib/queries/orders";
-import { getCategories, getProducts, getImagesByProduct } from "@/lib/queries/catalog";
+import { getCategories, getProducts, getImageDetailsByProduct } from "@/lib/queries/catalog";
+import { currentProductThumbPath } from "@/lib/queries/current-thumb";
 import { getContactsByType } from "@/lib/queries/contacts";
 import { localizeField } from "@/lib/localize";
 import type { Locale } from "@/i18n/routing";
@@ -39,12 +40,12 @@ export default async function EditOrderPage({
   ]);
   const onOrder = new Set(items.map((i) => i.productId));
   const products = allProducts.filter((p) => p.active || onOrder.has(p.id));
-  const imagesByProduct = await getImagesByProduct(products.map((p) => p.id));
+  const imagesByProduct = await getImageDetailsByProduct(products.map((p) => p.id));
 
   const categoryMap = new Map(categories.map((c) => [c.id, c]));
   const itemByProduct = new Map(items.map((i) => [i.productId, i]));
 
-  const builderProducts: BuilderProduct[] = products.map((p) => {
+  const builderProducts: BuilderProduct[] = await Promise.all(products.map(async (p) => {
     const cat = categoryMap.get(p.categoryId);
     const base = {
       id: p.id,
@@ -52,7 +53,7 @@ export default async function EditOrderPage({
       name: localizeField(locale as Locale, p.nameEn, p.nameZh),
       categoryId: p.categoryId,
       categoryName: cat ? localizeField(locale as Locale, cat.nameEn, cat.nameZh) : "",
-      thumbPath: p.thumbPath || imagesByProduct.get(p.id)?.[0] || null,
+      thumbPath: await currentProductThumbPath(p, imagesByProduct.get(p.id) ?? []),
       supplierId: p.supplierId,
       price: p.price,
       supplierVatPct: p.supplierVatPct,
@@ -93,7 +94,7 @@ export default async function EditOrderPage({
           }
         : {}),
     };
-  });
+  }));
 
   const builderCategories = categories.map((c) => ({
     id: c.id,

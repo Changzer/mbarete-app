@@ -9,8 +9,8 @@ import {
 import { formatCbm, formatWeightKg } from "@/lib/calculations";
 import { parsePartiesSnapshot, usesFrozenParties } from "@/lib/parties-snapshot";
 import { getImageDetailsByProduct, getProducts } from "@/lib/queries/catalog";
-import { readExportThumb, readExportLogo, readUploadModifiedTime, type ExportLogo } from "./thumbs";
-import { selectExportThumbPath } from "./product-thumb";
+import { readExportThumb, readExportLogo, type ExportLogo } from "./thumbs";
+import { currentProductThumbPath } from "@/lib/queries/current-thumb";
 import type { Locale } from "@/i18n/routing";
 
 /**
@@ -141,13 +141,7 @@ export async function getOrderExportData(
     rows.map(async (r) => {
       const product = productMap.get(r.productId);
       const images = imagesByProduct.get(r.productId) ?? [];
-      const thumbModifiedMs = product?.thumbPath ? await readUploadModifiedTime(product.thumbPath) : null;
-      return readExportThumb(selectExportThumbPath({
-        thumbPath: product?.thumbPath || null,
-        thumbModifiedMs,
-        productCreatedAt: product?.createdAt ?? "",
-        images,
-      }));
+      return readExportThumb(await currentProductThumbPath(product, images));
     }),
   );
 
