@@ -567,11 +567,13 @@ export async function updateProduct(
   }
 
   // A new crop replaces the old one. A photo change without a new crop makes
-  // the old crop stale, so exports fall back to the current catalog photo.
+  // the old crop stale. The explicit current-photo choice also clears a crop
+  // whose newer timestamp would otherwise preserve it by design.
   const photosChanged = uploaded.length > 0 || removeIds.length > 0;
-  const newThumb = await resolveThumbPath(user.companyId, formData);
+  const clearThumb = formData.get("clearThumb") === "1";
+  const newThumb = clearThumb ? "" : await resolveThumbPath(user.companyId, formData);
   const replaceThumb = newThumb && newThumb !== existing.thumbPath;
-  const dropStaleThumb = photosChanged && (!newThumb || newThumb === existing.thumbPath);
+  const dropStaleThumb = clearThumb || (photosChanged && (!newThumb || newThumb === existing.thumbPath));
   if (existing.thumbPath && (replaceThumb || dropStaleThumb)) {
     await deleteUpload(existing.thumbPath);
   }
