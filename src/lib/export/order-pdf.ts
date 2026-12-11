@@ -10,6 +10,17 @@ import { BRAND, INK, LINE, MARGIN, SUB, drawLetterhead, hrule, openPdf, pageFor 
 const A4 = pageFor("portrait");
 const INNER = A4.inner;
 
+export function orderPdfPhotoLayout(photoSize = 48) {
+  return {
+    photoSize,
+    photoX: MARGIN,
+    photoColumnWidth: photoSize + 4,
+    itemX: MARGIN + photoSize + 8,
+    itemWidth: 176 - photoSize,
+    skuX: MARGIN + 184,
+  };
+}
+
 export async function buildOrderPdf(data: OrderExportData): Promise<Buffer> {
   const { doc, done } = openPdf("portrait");
 
@@ -68,12 +79,13 @@ export async function buildOrderPdf(data: OrderExportData): Promise<Buffer> {
     doc.y += 10;
   }
 
-  // Line-item table. The first column is the product photo.
-  const PHOTO = 30;
+  // Line-item table. The first column is the product photo; 48pt is 64 CSS px.
+  const PHOTO = 48;
+  const photoLayout = orderPdfPhotoLayout(PHOTO);
   const cols = [
-    { label: data.labels.photo, x: MARGIN, w: PHOTO + 4, align: "left" as const },
-    { label: data.labels.item, x: MARGIN + PHOTO + 8, w: 146, align: "left" as const },
-    { label: data.labels.sku, x: MARGIN + 184, w: 70, align: "left" as const },
+    { label: data.labels.photo, x: MARGIN, w: photoLayout.photoColumnWidth, align: "left" as const },
+    { label: data.labels.item, x: photoLayout.itemX, w: photoLayout.itemWidth, align: "left" as const },
+    { label: data.labels.sku, x: photoLayout.skuX, w: 70, align: "left" as const },
     { label: data.labels.quantity, x: MARGIN + 258, w: 50, align: "right" as const },
     { label: data.labels.cartons, x: MARGIN + 312, w: 45, align: "right" as const },
     { label: data.labels.unitPrice, x: MARGIN + 361, w: 70, align: "right" as const },

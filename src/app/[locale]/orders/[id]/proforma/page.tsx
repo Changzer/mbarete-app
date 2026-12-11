@@ -267,7 +267,7 @@ export default async function ProformaPage({
                       src={thumbs.get(r.productId)}
                       alt=""
                       data-testid="proforma-thumb"
-                      className="h-12 w-12 rounded border border-line object-cover"
+                      className="h-16 w-16 rounded border border-line bg-surface-2 object-contain"
                     />
                   ) : null}
                 </td>
