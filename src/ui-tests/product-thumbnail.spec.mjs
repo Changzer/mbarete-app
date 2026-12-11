@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdir, writeFile, rm, utimes } from "node:fs/promises";
 import path from "node:path";
 import { chromium } from "playwright";
 import ExcelJS from "exceljs";
@@ -175,6 +175,24 @@ test("an existing stale thumbnail is bypassed without editing the product", { ti
     const orderThumb = page.getByTestId("thumb-THUMB-EXISTING-QA").locator("img");
     await orderThumb.waitFor();
     assert.match(await orderThumb.getAttribute("src"), /current-photo\.jpg/, "the order editor uses the same current photo as the export");
+
+    const oldThumbFile = path.join(UPLOADS, `c${company}`, "thumb-existing-old.jpg");
+    await utimes(oldThumbFile, new Date("2035-01-01T00:00:00Z"), new Date("2035-01-01T00:00:00Z"));
+    await page.goto(`${BASE}/en/orders/${orderId}/edit`);
+    await orderThumb.waitFor();
+    assert.match(await orderThumb.getAttribute("src"), /thumb-existing-old\.jpg/, "a newer crop is deliberately preserved");
+
+    await page.goto(`${BASE}/en/catalog/${productId}/edit`);
+    await page.getByTestId("use-current-photo").click();
+    assert.equal(await page.getByTestId("use-current-photo").getAttribute("aria-pressed"), "true");
+    await page.getByTestId("save-product").click();
+    await page.waitForURL(/\/en\/catalog(?:\?|$)/, { timeout: 30_000 });
+    assert.equal((await sql.query("SELECT thumb_path FROM products WHERE id=$1", [productId])).rows[0].thumb_path, "", "the explicit choice clears the saved crop");
+    assert.equal((await sql.query("SELECT COUNT(*)::int AS count FROM product_images WHERE product_id=$1", [productId])).rows[0].count, 1, "the catalog photo is not deleted");
+
+    await page.goto(`${BASE}/en/orders/${orderId}/edit`);
+    await orderThumb.waitFor();
+    assert.match(await orderThumb.getAttribute("src"), /current-photo\.jpg/, "clearing the crop updates the existing order without removing and re-adding its line");
     await context.close();
   } finally {
     if (orderId) {

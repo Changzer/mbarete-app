@@ -338,6 +338,7 @@ export function ProductForm({
           setRemoved((prev) => (prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id]))
         }
         captureEpoch={captureEpoch}
+        canClearThumb={!showAddAnother}
         reading={reading}
       />
       <SupplierSection

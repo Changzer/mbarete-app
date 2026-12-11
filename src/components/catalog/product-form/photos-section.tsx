@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Loader2, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,7 @@ export function PhotosSection({
   removed,
   onToggleRemoved,
   captureEpoch,
+  canClearThumb,
   reading,
 }: {
   draftId?: number;
@@ -32,13 +34,16 @@ export function PhotosSection({
   onToggleRemoved: (id: number) => void;
   /** Bumped after a save to the phone: the picker remounts empty for the next booth. */
   captureEpoch: number;
+  canClearThumb: boolean;
   reading: PhotoReading;
 }) {
   const t = useTranslations("catalog");
   const common = useTranslations("common");
+  const [clearThumb, setClearThumb] = useState(false);
 
   return (
     <FormSection kicker={t("images")} className="lg:col-span-2">
+        {canClearThumb && reading.thumbPath ? <input type="hidden" name="clearThumb" value={clearThumb ? "1" : ""} /> : null}
         {draftId ? <input type="hidden" name="draftId" value={draftId} /> : null}
         {/* Photos captured at the booth, already stored on the server under
             the draft. Saving attaches them to the product as they are. */}
@@ -87,6 +92,25 @@ export function PhotosSection({
         ) : null}
 
         <PhotoPicker key={captureEpoch} onFilesChanged={reading.schedule} />
+
+        {canClearThumb && reading.thumbPath ? (
+          <div className="flex flex-col gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setClearThumb((value) => !value)}
+              aria-pressed={clearThumb}
+              data-testid="use-current-photo"
+              className="self-start"
+            >
+              {t("useCurrentPhoto")}
+            </Button>
+            <p className="text-[11px] leading-relaxed text-sub">
+              {clearThumb ? t("useCurrentPhotoPending") : t("useCurrentPhotoHelp")}
+            </p>
+          </div>
+        ) : null}
 
         {reading.enabled ? (
           <div className="flex flex-col gap-2">
