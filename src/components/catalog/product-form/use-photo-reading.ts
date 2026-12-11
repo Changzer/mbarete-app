@@ -152,14 +152,28 @@ export function usePhotoReading({
    * product photo + price board taken back-to-back become one request.
    */
   function schedule(files: File[]) {
-    if (!transcribe || files.length === 0) return;
+    // The file set changed now, not when the next debounced request starts.
+    // An older response must not land between those two moments.
+    run.current++;
+    if (timer.current) clearTimeout(timer.current);
+    setError(null);
+    if (!transcribe || files.length === 0) {
+      setPending(false);
+      return;
+    }
     // No connection means every read would fail 1.5s after every photo —
     // exactly where the app must feel calm. The draft is read server-side
     // once the capture is delivered instead. `offline` covers what
     // navigator.onLine cannot: hall wi-fi with no path to the NAS.
-    if (typeof navigator !== "undefined" && !navigator.onLine) return;
-    if (offline) return;
-    if (timer.current) clearTimeout(timer.current);
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setPending(false);
+      return;
+    }
+    if (offline) {
+      setPending(false);
+      return;
+    }
+    setPending(true);
     timer.current = setTimeout(() => {
       void read(true);
     }, 1500);

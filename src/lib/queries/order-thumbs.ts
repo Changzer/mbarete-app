@@ -1,6 +1,5 @@
 import { getImageDetailsByProduct, getProducts } from "@/lib/queries/catalog";
-import { selectExportThumbPath } from "@/lib/export/product-thumb";
-import { readUploadModifiedTime } from "@/lib/export/thumbs";
+import { currentProductThumbPath } from "@/lib/queries/current-thumb";
 
 /**
  * The on-screen proforma's line photos, as /uploads URLs. Same
@@ -20,16 +19,10 @@ export async function getOrderLineThumbs(
   const productMap = new Map(productRows.map((p) => [p.id, p]));
   await Promise.all(
     [...new Set(rows.map((r) => r.productId))].map(async (productId) => {
-      const product = productMap.get(productId);
-      const thumbModifiedMs = product?.thumbPath
-        ? await readUploadModifiedTime(product.thumbPath)
-        : null;
-      const path = selectExportThumbPath({
-        thumbPath: product?.thumbPath || null,
-        thumbModifiedMs,
-        productCreatedAt: product?.createdAt ?? "",
-        images: imagesByProduct.get(productId) ?? [],
-      });
+      const path = await currentProductThumbPath(
+        productMap.get(productId),
+        imagesByProduct.get(productId) ?? [],
+      );
       if (path) urls.set(productId, `${path}?w=128`);
     }),
   );

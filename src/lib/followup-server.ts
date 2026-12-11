@@ -13,7 +13,8 @@ import {
   products,
   users,
 } from "@/db/schema";
-import { getImagesByProduct } from "@/lib/queries/catalog";
+import { getImageDetailsByProduct } from "@/lib/queries/catalog";
+import { currentProductThumbPath } from "@/lib/queries/current-thumb";
 import { localizeField } from "@/lib/localize";
 import type { Locale } from "@/i18n/routing";
 import { computeDossierStatus, DOSSIER_KINDS, dossierItemsFor, type CustomsRegime, type Responsible, type TaxRegime } from "@/lib/dossier";
@@ -164,10 +165,13 @@ async function lineRows(orderIds: number[], locale: Locale) {
 async function thumbsFor(productIds: number[]) {
   if (productIds.length === 0) return new Map<number, string | null>();
   const [rows, images] = await Promise.all([
-    db.select({ id: products.id, thumbPath: products.thumbPath }).from(products).where(inArray(products.id, productIds)),
-    getImagesByProduct(productIds),
+    db.select({ id: products.id, thumbPath: products.thumbPath, createdAt: products.createdAt }).from(products).where(inArray(products.id, productIds)),
+    getImageDetailsByProduct(productIds),
   ]);
-  return new Map(rows.map((p) => [p.id, p.thumbPath || images.get(p.id)?.[0] || null]));
+  const paths = await Promise.all(
+    rows.map(async (product) => [product.id, await currentProductThumbPath(product, images.get(product.id) ?? [])] as const),
+  );
+  return new Map(paths);
 }
 
 async function cardCounts(cardIds: number[]) {

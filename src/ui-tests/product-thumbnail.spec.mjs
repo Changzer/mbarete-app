@@ -170,6 +170,11 @@ test("an existing stale thumbnail is bypassed without editing the product", { ti
     const embedded = workbook.getImage(images[0].imageId);
     const stats = await sharp(Buffer.from(embedded.buffer)).stats();
     assert.ok(stats.channels[1].mean > stats.channels[0].mean + 50, "the new export uses the newer catalog photo, not the old stored crop");
+
+    await page.goto(`${BASE}/en/orders/${orderId}/edit`);
+    const orderThumb = page.getByTestId("thumb-THUMB-EXISTING-QA").locator("img");
+    await orderThumb.waitFor();
+    assert.match(await orderThumb.getAttribute("src"), /current-photo\.jpg/, "the order editor uses the same current photo as the export");
     await context.close();
   } finally {
     if (orderId) {
