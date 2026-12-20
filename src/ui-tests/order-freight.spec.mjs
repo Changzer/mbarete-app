@@ -111,6 +111,7 @@ test("order freight is calculated, snapshotted and kept apart from the commercia
     assert.equal(JSON.parse(saved[0].result_snapshot).amount, 120, "the first snapshot is immutable");
 
     await page.reload();
+    await page.getByTestId("packing-card-toggle").click();
     await page.getByTestId(`cbm-${productA}`).fill("0.06");
     await page.getByTestId("packing-save").click();
     saved = await waitForSnapshots(sql, orderId, 3);
@@ -119,6 +120,7 @@ test("order freight is calculated, snapshotted and kept apart from the commercia
 
     await page.reload();
     const { rows: [order] } = await sql.query("SELECT display_currency FROM orders WHERE id=$1", [orderId]);
+    await page.getByTestId("section-expenses-toggle").click();
     const expense = page.getByTestId("expense-form");
     await expense.locator('input[name="amount"]').fill("200");
     await expense.locator('input[name="currency"]').fill(order.display_currency);
