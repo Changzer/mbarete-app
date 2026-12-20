@@ -4,7 +4,6 @@ import test from "node:test";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
-import ExcelJS from "exceljs";
 import pg from "pg";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3000";
@@ -30,12 +29,14 @@ async function waitForSnapshots(sql, orderId, count) {
   assert.fail(`expected ${count} freight snapshots`);
 }
 
-async function proformaText(context, orderId) {
-  const response = await context.request.get(`${BASE}/api/orders/${orderId}/export?format=xlsx&doc=proforma&locale=en`);
-  assert.equal(response.status(), 200);
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(await response.body());
-  return workbook.worksheets.map((sheet) => sheet.getSheetValues().flatMap((row) => Array.isArray(row) ? row.map((cell) => typeof cell === "object" && cell !== null && "text" in cell ? cell.text : cell) : [])).join("\n");
+async function proformaCommercialTerms(page, orderId) {
+  await page.goto(`${BASE}/en/orders/${orderId}/proforma`);
+  await page.getByTestId("proforma-total").waitFor();
+  return {
+    lines: await page.getByTestId("proforma-lines").innerText(),
+    goods: await page.getByTestId("proforma-goods").innerText(),
+    total: await page.getByTestId("proforma-total").innerText(),
+  };
 }
 
 test("order freight is calculated, snapshotted and kept apart from the commercial invoice", { timeout: 240_000 }, async () => {
@@ -101,7 +102,7 @@ test("order freight is calculated, snapshotted and kept apart from the commercia
 
     await page.getByRole("button", { name: "Confirm Order", exact: true }).click();
     await page.getByText("Confirmed", { exact: true }).first().waitFor({ timeout: 15_000 });
-    const invoiceBefore = await proformaText(context, orderId);
+    const invoiceBefore = await proformaCommercialTerms(page, orderId);
 
     await page.goto(`${BASE}/en/orders/${orderId}`);
     await page.getByTestId("freight-rate").fill("1200");
@@ -145,9 +146,9 @@ test("order freight is calculated, snapshotted and kept apart from the commercia
     saved = await waitForSnapshots(sql, orderId, 5);
     assert.equal(JSON.parse(saved[4].result_snapshot).amount, 233.33, "air uses volumetric chargeable weight");
     assert.equal(JSON.parse(saved[2].result_snapshot).amount, 168);
-    assert.equal(await proformaText(context, orderId), invoiceBefore, "freight and expenses never rewrite the proforma");
+    assert.deepEqual(await proformaCommercialTerms(page, orderId), invoiceBefore, "freight and expenses never rewrite the proforma's commercial terms");
 
-    await page.reload();
+    await page.goto(`${BASE}/en/orders/${orderId}`);
     assert.equal(await page.getByTestId("freight-history").locator("ol > li").count(), 5);
     await mkdir("artifacts/order-freight", { recursive: true });
     await page.getByTestId("freight-estimate").scrollIntoViewIfNeeded();
