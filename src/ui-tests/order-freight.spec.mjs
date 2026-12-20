@@ -58,7 +58,7 @@ test("order freight is calculated, snapshotted and kept apart from the commercia
     )).rows[0].id;
     productB = (await sql.query(
       `INSERT INTO products (company_id,category_id,sku,name_en,name_zh,price,currency,sell_price,sell_currency,moq,qty_per_box,cbm,weight_kg)
-       VALUES ($1,$2,$3,'Freight QA B','运费乙',20,'USD',20,'USD',50,50,0.02,4) RETURNING id`,
+       VALUES ($1,$2,$3,'Freight QA B','运费乙',20,'USD',20,'USD',50,50,0.02,2) RETURNING id`,
       [companyId, categoryId, skuB],
     )).rows[0].id;
     clientId = (await sql.query("INSERT INTO contacts (company_id,type,company_name) VALUES ($1,'client',$2) RETURNING id", [companyId, `${stamp} Client`])).rows[0].id;
