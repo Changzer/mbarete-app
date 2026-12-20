@@ -5,11 +5,11 @@ ALTER TABLE "shipping_rates" ADD COLUMN "volumetric_divisor" integer DEFAULT 600
 ALTER TABLE "shipping_rates" ADD COLUMN "container_type" text DEFAULT '' NOT NULL;--> statement-breakpoint
 ALTER TABLE "shipping_rates" ADD COLUMN "max_weight_kg" numeric(12, 3) DEFAULT 0 NOT NULL;--> statement-breakpoint
 ALTER TABLE "shipping_rates" ADD COLUMN "origin" text DEFAULT '' NOT NULL;--> statement-breakpoint
+ALTER TABLE "shipping_rates" DROP CONSTRAINT "shipping_rates_basis_check";--> statement-breakpoint
 UPDATE "shipping_rates" SET "basis" = 'per_container' WHERE "basis" = 'per_40hq';--> statement-breakpoint
 UPDATE "shipping_rates" SET "container_type" = '40HQ' WHERE "mode" = 'fcl' AND "container_type" = '';--> statement-breakpoint
 ALTER TABLE "shipping_rates" DROP CONSTRAINT "shipping_rates_mode_check";--> statement-breakpoint
 ALTER TABLE "shipping_rates" ADD CONSTRAINT "shipping_rates_mode_check" CHECK ("mode" IN ('lcl', 'fcl', 'air'));--> statement-breakpoint
-ALTER TABLE "shipping_rates" DROP CONSTRAINT "shipping_rates_basis_check";--> statement-breakpoint
 ALTER TABLE "shipping_rates" ADD CONSTRAINT "shipping_rates_basis_check" CHECK ("basis" IN ('per_cbm', 'per_kg', 'per_container', 'flat'));--> statement-breakpoint
 ALTER TABLE "shipping_rates" ADD CONSTRAINT "shipping_rates_container_type_check" CHECK ("container_type" IN ('', '20GP', '40GP', '40HQ'));--> statement-breakpoint
 ALTER TABLE "shipping_rates" ADD CONSTRAINT "shipping_rates_volumetric_divisor_check" CHECK ("volumetric_divisor" BETWEEN 1000 AND 10000);--> statement-breakpoint
