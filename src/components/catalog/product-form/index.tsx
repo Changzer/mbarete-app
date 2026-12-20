@@ -3,7 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import type { SupplierOption } from "@/components/catalog/supplier-picker";
 import type { TranscribeResult, TranscribedFields } from "@/lib/transcribe-product";
-import type { Destination, RatesByMode } from "@/lib/landed-cost";
+import type { Destination } from "@/lib/freight-estimate";
 import type { CurrencyRates } from "@/lib/calculations";
 import { supplierUnitCost } from "@/lib/calculations";
 import { normalizeHsCode } from "@/lib/customs";
@@ -47,9 +47,7 @@ export function ProductForm({
   lockCategory = false,
   draftId,
   draftImages = [],
-  shippingRates = {},
   rates = {},
-  functionalCurrency = "USD",
   dutySuggestions = {},
   returnQuery,
 }: {
@@ -78,11 +76,8 @@ export function ProductForm({
   draftId?: number;
   /** The draft's photos, already on the server — shown, not re-uploaded. */
   draftImages?: { id: number; path: string }[];
-  /** For the landed-cost estimate: the shipping rate in force per destination. */
-  shippingRates?: Partial<Record<Destination, RatesByMode>>;
-  /** Exchange rates and the currency the estimate is shown in. */
+  /** Exchange rates choose the initial selling-currency default. */
   rates?: CurrencyRates;
-  functionalCurrency?: string;
   dutySuggestions?: Partial<Record<Destination, number>>;
   /** The catalog view (its query string) to land on after saving an edit. */
   returnQuery?: string;
@@ -124,8 +119,8 @@ export function ProductForm({
   const [sellCurrency, setSellCurrency] = useState(
     defaultValues?.sellCurrency || (rates.USD !== undefined ? "USD" : (defaultValues?.currency ?? "USD")),
   );
-  // The landed-cost estimate follows the price as it is typed; the input
-  // itself stays uncontrolled so the AI can still write into it.
+  // The VAT-inclusive supplier cost follows the typed price; the input itself
+  // stays uncontrolled so the AI can still write into it.
   const [priceText, setPriceText] = useState(defaultValues?.price ? String(defaultValues.price) : "");
   const [vatText, setVatText] = useState(blankIfZero(defaultValues?.supplierVatPct));
   const vat = supplierVatPctSchema.safeParse(vatText);
@@ -392,16 +387,6 @@ export function ProductForm({
         onSuggestedDutiesChange={setSuggestedDuties}
         customsUnit={customsUnit}
         onCustomsUnitChange={setCustomsUnit}
-        landedCost={{
-          priceText: inclusiveCost === null ? "" : String(inclusiveCost),
-          currency,
-          cartonCbm: packaging.source === "piece" ? packaging.estimatedCbm : packaging.cartonCbm,
-          estimatedCarton: packaging.source === "piece",
-          qtyPerBox: Number(packaging.qtyPerBox) || 0,
-          shippingRates,
-          rates,
-          target: functionalCurrency,
-        }}
       />
       <FormFooter
         defaultActive={defaultValues?.active}

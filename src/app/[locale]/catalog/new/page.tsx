@@ -10,8 +10,6 @@ import { SavedToast } from "@/components/ui/saved-toast";
 import { normalizeDecimalInput } from "@/lib/decimal-input";
 import { requireUser } from "@/lib/authz";
 import { getExchangeRates } from "@/lib/queries/orders";
-import { getCompanyProfile, getLatestShippingRates } from "@/lib/queries/settings";
-import { resolveFunctionalCurrency } from "@/lib/functional-currency";
 import { draftExportFields, normalizeHsCode } from "@/lib/customs";
 
 export default async function NewProductPage({
@@ -23,12 +21,10 @@ export default async function NewProductPage({
   const { category, from, supplier, draft } = await searchParams;
   const t = await getTranslations("catalog");
   const common = await getTranslations("common");
-  const [categories, suppliers, exchangeRates, profile, shippingRates, nextSku] = await Promise.all([
+  const [categories, suppliers, exchangeRates, nextSku] = await Promise.all([
     getCategories(companyId),
     getSuppliersForPicker(companyId),
     getExchangeRates(companyId),
-    getCompanyProfile(companyId),
-    getLatestShippingRates(companyId),
     suggestNextSku(companyId),
   ]);
 
@@ -169,9 +165,7 @@ export default async function NewProductPage({
       <ProductForm
         categories={categories}
         suppliers={suppliers}
-        shippingRates={shippingRates}
         rates={exchangeRates}
-        functionalCurrency={resolveFunctionalCurrency(profile.functionalCurrency, exchangeRates)}
         dutySuggestions={reviewable && draftDefaults?.hsCode && normalizeHsCode(draftDefaults.hsCode) === reviewable.transcript.hsCode ? {
           BR: reviewable.transcript.importDutyBrPct,
           PY: reviewable.transcript.importDutyPyPct,

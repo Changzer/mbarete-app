@@ -13,6 +13,7 @@ import {
   orderDocuments,
   orderPayments,
   orderExpenses,
+  orderFreightEstimates,
   captureDrafts,
   captureDraftImages,
 } from "../src/db/schema";
@@ -23,6 +24,7 @@ import { listPeriodCloses } from "../src/lib/queries/accountant";
 import { getProducts, getProductById, getCategories } from "../src/lib/queries/catalog";
 import { getContactsByType, getContactById } from "../src/lib/queries/contacts";
 import { getOrders, getOrderById, getExchangeRates } from "../src/lib/queries/orders";
+import { getOrderFreightHistory } from "../src/lib/queries/freight";
 import { getOffersForProduct } from "../src/lib/queries/offers";
 import { getFinanceData } from "../src/lib/queries/finance";
 import { getUserNames } from "../src/lib/queries/users";
@@ -148,7 +150,7 @@ async function makeCompany(name: string) {
     targetUserId: user.id,
     detail: name,
   });
-  await db.insert(shippingRates).values({
+  const [freightRate] = await db.insert(shippingRates).values({
     companyId: company.id,
     destination: "BR",
     mode: "lcl",
@@ -157,6 +159,18 @@ async function makeCompany(name: string) {
     currency: "USD",
     effectiveFrom: "2026-01-01",
     note: `rate-${name}`,
+    createdBy: user.id,
+  }).returning();
+  await db.insert(orderFreightEstimates).values({
+    companyId: company.id,
+    orderId: order.id,
+    rateId: freightRate.id,
+    orderVersion: 1,
+    displayCurrency: "USD",
+    quoteSnapshot: JSON.stringify({ destination: "BR", mode: "lcl", basis: "per_cbm", amount: 100, currency: "USD", effectiveFrom: "2026-01-01" }),
+    metricsSnapshot: JSON.stringify({ totalCbm: 1 }),
+    resultSnapshot: JSON.stringify({ amount: 100 }),
+    ratesSnapshot: JSON.stringify({ USD: 1 }),
     createdBy: user.id,
   });
   await db.insert(captureVisits).values({
@@ -176,13 +190,13 @@ async function destroyCompany(companyId: number) {
   // are behind RLS, so clean up as their own tenant; users and companies are
   // exempt and go last.
   await runWithTenant(companyId, async () => {
+    await db.delete(orders).where(eq(orders.companyId, companyId));
     await db.delete(shippingRates).where(eq(shippingRates.companyId, companyId));
     await db.delete(captureVisits).where(eq(captureVisits.companyId, companyId));
     await db.delete(adminEvents).where(eq(adminEvents.companyId, companyId));
     await db.delete(periodCloses).where(eq(periodCloses.companyId, companyId));
     await db.delete(captureDraftImages).where(eq(captureDraftImages.companyId, companyId));
     await db.delete(captureDrafts).where(eq(captureDrafts.companyId, companyId));
-    await db.delete(orders).where(eq(orders.companyId, companyId));
     await db.delete(productSuppliers).where(eq(productSuppliers.companyId, companyId));
     await db.delete(products).where(eq(products.companyId, companyId));
     await db.delete(contacts).where(eq(contacts.companyId, companyId));
@@ -243,6 +257,15 @@ async function main() {
     check(
       "shipping_rates RLS hides A's freight estimates from B's scope",
       shippingRowsB.length === 1 && shippingRowsB[0].note === "rate-AttackerB",
+    );
+    const freightRowsB = await db.select().from(orderFreightEstimates);
+    check(
+      "order_freight_estimates RLS hides A's snapshots from B's scope",
+      freightRowsB.length === 1 && freightRowsB[0].orderId === B.order.id,
+    );
+    check(
+      "getOrderFreightHistory refuses A's order",
+      (await getOrderFreightHistory(B.company.id, A.order.id)).length === 0,
     );
     const visitRowsB = await db.select().from(captureVisits);
     check(
@@ -443,6 +466,17 @@ async function main() {
         amount: 1,
         currency: "CNY",
         spentOn: "2026-01-01",
+      }),
+    );
+    await expectFkViolation("FK rejects a freight snapshot on A's order", () =>
+      db.insert(orderFreightEstimates).values({
+        companyId: B.company.id,
+        orderId: A.order.id,
+        orderVersion: 1,
+        displayCurrency: "USD",
+        quoteSnapshot: "{}",
+        metricsSnapshot: "{}",
+        resultSnapshot: "{}",
       }),
     );
     await expectFkViolation("FK rejects a draft photo on A's draft", () =>

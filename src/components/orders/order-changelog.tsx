@@ -18,6 +18,7 @@ import {
   FileX,
   PlusCircle,
   Package,
+  Ship,
 } from "lucide-react";
 
 /**
@@ -141,6 +142,13 @@ function describe(kind: string, payload: any, t: T, finT: FinT): string {
         .filter(Boolean)
         .join(" ");
     }
+    case "freight_estimated":
+      if (payload.recalculated) return t("freightRecalculated");
+      if (payload.amount === null) return t("freightIncomplete");
+      return t("freightEstimated", {
+        amount: Number(payload.convertedAmount ?? payload.amount).toFixed(2),
+        currency: payload.convertedAmount === null ? payload.currency : payload.targetCurrency,
+      });
     default:
       return kind;
   }
@@ -161,6 +169,7 @@ const ICONS: Record<string, typeof History> = {
   document_removed: FileX,
   dossier: Pencil,
   packing: Package,
+  freight_estimated: Ship,
 };
 
 /** SQLite's current_timestamp is UTC without a zone marker; pin it before formatting. */

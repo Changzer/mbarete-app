@@ -17,6 +17,9 @@ import {
 import {
   computeOrderTotals,
   formatCbm,
+  fullCartons,
+  lineCbm,
+  lineWeightKg,
   isBelowMoq,
   isPartialCarton,
   suggestedQuantity,
@@ -33,6 +36,8 @@ import { CurrencyField, SALE_CHOICES } from "@/components/catalog/currency-field
 import { OrderKeypad } from "@/components/orders/order-keypad";
 import { ProductPicker } from "@/components/orders/product-picker";
 import { ProductDetailDialog } from "@/components/catalog/product-detail-dialog";
+import { FreightEstimateEditor, freightDraftFromQuote, parseFreightDraft, type FreightDraft } from "@/components/orders/freight-estimate";
+import { shipmentMetrics, type FreightQuote } from "@/lib/freight-estimate";
 import type { CatalogProduct } from "@/components/catalog/product-card";
 import { loadProductDetail } from "@/lib/actions/catalog";
 import { AlertTriangle, Plus } from "lucide-react";
@@ -87,6 +92,7 @@ export function OrderBuilder({
   suppliers = [],
   clients,
   rates,
+  freightQuotes,
   mode,
   orderId,
   initial,
@@ -97,6 +103,7 @@ export function OrderBuilder({
   suppliers?: Supplier[];
   clients: Client[];
   rates: CurrencyRates;
+  freightQuotes: FreightQuote[];
   mode: "create" | "edit";
   orderId?: number;
   initial?: {
@@ -108,6 +115,7 @@ export function OrderBuilder({
     secondaryCurrency: string;
     commissionPct: number;
     notes: string;
+    freight?: FreightQuote;
     /** each line's sell price in the currency it was saved in */
     items: { productId: number; quantity: number; sellPrice: number; sellCurrency: string }[];
   };
@@ -130,6 +138,7 @@ export function OrderBuilder({
     initial?.commissionPct !== undefined ? String(initial.commissionPct) : "0",
   );
   const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [freightDraft, setFreightDraft] = useState<FreightDraft | null>(() => initial?.freight ? freightDraftFromQuote(initial.freight) : null);
   // Each line owns its quantity and the price the client will be invoiced,
   // always in the order's quote currency: the client reads one currency on
   // the proforma, whatever the supplier quoted in. A line saved in another
@@ -261,6 +270,15 @@ export function OrderBuilder({
     () => computeOrderTotals(cartLines, targets, rates, commissionValue),
     [cartLines, targets, rates, commissionValue],
   );
+  const freightMetrics = useMemo(() => shipmentMetrics(cartLines.map(({ product, quantity }) => ({
+    quantity,
+    cartons: fullCartons(product, quantity),
+    cbm: lineCbm(product, quantity),
+    weightKg: lineWeightKg(product, quantity),
+    hasVolume: product.qtyPerBox > 0 && product.cbm > 0,
+    hasWeight: product.qtyPerBox > 0 && product.weightKg > 0,
+    estimatedCarton: product.dimensionSource === "piece",
+  }))), [cartLines]);
 
   // Volume and weight below are only as good as their source. Say so when any
   // line's carton was estimated from a piece rather than measured.
@@ -369,6 +387,11 @@ export function OrderBuilder({
       return;
     }
 
+    const freight = freightDraft ? parseFreightDraft(freightDraft) : undefined;
+    if (freightDraft && !freight) {
+      setError("freight");
+      return;
+    }
     const payload = {
       clientId: Number(clientId),
       displayCurrency,
@@ -376,6 +399,7 @@ export function OrderBuilder({
       commissionPct: commissionValue,
       notes,
       status,
+      freight,
       items: cartLines.map((l) => ({
         productId: l.product.id,
         quantity: l.quantity,
@@ -452,6 +476,14 @@ export function OrderBuilder({
         >
           <Plus size={20} strokeWidth={3} /> {t("addProductsTitle")}
         </button>
+        <FreightEstimateEditor
+          value={freightDraft}
+          onChange={setFreightDraft}
+          metrics={freightMetrics}
+          targetCurrency={displayCurrency}
+          rates={rates}
+          quotes={freightQuotes}
+        />
       </div>
 
       <div className="lg:col-span-1">
@@ -661,6 +693,9 @@ export function OrderBuilder({
           {error === "frozen" ? (
             <p className="text-[12px] font-semibold text-danger">{t("orderFrozen")}</p>
           ) : null}
+          {error === "freight" ? (
+            <p className="text-[12px] font-semibold text-danger" data-testid="freight-builder-error">{t("freightInvalid")}</p>
+          ) : null}
           {error === "conflict" ? (
             <p className="text-[12px] font-semibold text-danger" data-testid="order-conflict">
               {t("orderConflict")}
@@ -671,7 +706,7 @@ export function OrderBuilder({
               {t("unpricedLines", { names: error.slice("price:".length) })}
             </p>
           ) : null}
-          {error && !["empty", "client", "frozen", "conflict"].includes(error) && !error.startsWith("price:") ? (
+          {error && !["empty", "client", "frozen", "freight", "conflict"].includes(error) && !error.startsWith("price:") ? (
             <p className="text-[12px] font-semibold text-danger" data-testid="order-save-failed">
               {t("saveFailed")}
             </p>

@@ -3,6 +3,7 @@ import { redirect } from "@/i18n/navigation";
 import { isEditable } from "@/lib/order-status";
 import { getTranslations } from "next-intl/server";
 import { getOrderById, getExchangeRates } from "@/lib/queries/orders";
+import { getLatestCompanyFreightQuotes, getOrderFreightHistory } from "@/lib/queries/freight";
 import { getCategories, getProducts, getImageDetailsByProduct } from "@/lib/queries/catalog";
 import { currentProductThumbPath } from "@/lib/queries/current-thumb";
 import { getContactsByType } from "@/lib/queries/contacts";
@@ -31,12 +32,14 @@ export default async function EditOrderPage({
     redirect({ href: `/orders/${order.id}`, locale: locale as Locale });
   }
 
-  const [allProducts, categories, clients, suppliers, rates] = await Promise.all([
+  const [allProducts, categories, clients, suppliers, rates, freightQuotes, freightHistory] = await Promise.all([
     getProducts(companyId, { activeOnly: false }),
     getCategories(companyId),
     getContactsByType(companyId, "client"),
     getContactsByType(companyId, "supplier"),
     getExchangeRates(companyId),
+    getLatestCompanyFreightQuotes(companyId),
+    getOrderFreightHistory(companyId, order.id),
   ]);
   const onOrder = new Set(items.map((i) => i.productId));
   const products = allProducts.filter((p) => p.active || onOrder.has(p.id));
@@ -123,6 +126,7 @@ export default async function EditOrderPage({
         suppliers={builderSuppliers}
         clients={clients}
         rates={rates}
+        freightQuotes={freightQuotes}
         initial={{
           status: order.status === "confirmed" ? "confirmed" : "draft",
           version: order.version,
@@ -131,6 +135,7 @@ export default async function EditOrderPage({
           secondaryCurrency: order.secondaryCurrency,
           commissionPct: order.commissionPct,
           notes: order.notes,
+          freight: freightHistory[0]?.quote,
           items: items.map((i) => ({
             productId: i.productId,
             quantity: i.quantity,

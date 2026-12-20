@@ -26,7 +26,8 @@ export type OrderEventKind =
   /** The rebate dossier's header changed: regime, declaration number or dates. */
   | "dossier"
   /** Lines' cartons set to the factory's figures, or back to the catalog's. */
-  | "packing";
+  | "packing"
+  | "freight_estimated";
 
 /** One line's packing before and after, as the "packing" event carries it. */
 export type PackingChange = {

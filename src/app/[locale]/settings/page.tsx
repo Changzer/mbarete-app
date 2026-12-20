@@ -6,7 +6,6 @@ import { exchangeRates } from "@/db/schema";
 import { asc, eq } from "drizzle-orm";
 import { getCompanyProfile, getBankAccounts, getShippingRates } from "@/lib/queries/settings";
 import { getUserNames } from "@/lib/queries/users";
-import { latestRates, type Destination } from "@/lib/landed-cost";
 import { ShippingRatesManager } from "@/components/settings/shipping-rates-manager";
 import { ExchangeRateManager } from "@/components/settings/exchange-rate-manager";
 import { CompanyProfileForm } from "@/components/settings/company-profile-form";
@@ -34,7 +33,6 @@ export default async function SettingsPage() {
     getUserNames(user!.companyId),
   ]);
   const asOf = new Date().toISOString().slice(0, 10);
-  const latestShipping = [...latestRates(shipping, asOf).values()].map((r) => r.id);
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-10 px-4 py-6">
@@ -67,22 +65,11 @@ export default async function SettingsPage() {
           {t("shippingRates")}
         </h2>
         <ShippingRatesManager
-          rows={shipping.map((r) => ({
-            id: r.id,
-            destination: r.destination as Destination,
-            mode: r.mode,
-            basis: r.basis,
-            amount: r.amount,
-            currency: r.currency,
-            usableCbm: r.usableCbm,
-            note: r.note,
-            effectiveFrom: r.effectiveFrom,
-            createdAt: r.createdAt,
-            createdByName: r.createdBy ? (userNames.get(r.createdBy) ?? null) : null,
+          rows={shipping.map((row) => ({
+            ...row,
+            createdByName: row.createdBy ? (userNames.get(row.createdBy) ?? null) : null,
           }))}
-          latestIds={latestShipping}
           asOf={asOf}
-          currencies={rates.map((r) => r.currencyCode)}
         />
       </section>
 
