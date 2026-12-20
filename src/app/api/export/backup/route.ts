@@ -55,6 +55,7 @@ const TABLES: { name: string; scope: "company_id" | "id"; omit?: string[] }[] = 
   { name: "order_documents", scope: "company_id" },
   { name: "order_payments", scope: "company_id" },
   { name: "order_expenses", scope: "company_id" },
+  { name: "order_freight_estimates", scope: "company_id" },
   { name: "bank_statement_documents", scope: "company_id" },
   { name: "operating_expenses", scope: "company_id" },
   { name: "cash_transactions", scope: "company_id" },

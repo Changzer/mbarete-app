@@ -30,6 +30,9 @@ import {
 } from "@/lib/calculations";
 import { buildPartiesSnapshot, parsePartiesSnapshot } from "@/lib/parties-snapshot";
 import { nextOrderNumber, getExchangeRates } from "@/lib/queries/orders";
+import { freightQuoteSchema } from "@/lib/shipping-rate-schema";
+import { recordFreightRevision, recalculateStoredFreight } from "@/lib/order-freight";
+import { getOrderFreightHistory } from "@/lib/queries/freight";
 import { canTransition, isEditable, isDeletable, statusConfirmation } from "@/lib/order-status";
 import { deleteUpload } from "@/lib/uploads";
 import { followupFilesOfOrder } from "@/lib/followup-server";
@@ -55,6 +58,7 @@ const orderInput = z.object({
   notes: z.string().default(""),
   status: z.enum(["draft", "confirmed"]),
   items: z.array(orderItemInput).min(1),
+  freight: freightQuoteSchema.optional(),
 });
 
 async function requireSession() {
@@ -63,6 +67,19 @@ async function requireSession() {
   // not writes, whatever the UI claimed.
   await requireModuleAction(user, "orders");
   return user;
+}
+
+async function logLatestFreight(companyId: number, orderId: number, userId: number) {
+  const [snapshot] = await getOrderFreightHistory(companyId, orderId);
+  if (!snapshot) return;
+  await logOrderEvent(orderId, userId, "freight_estimated", {
+    mode: snapshot.quote.mode,
+    basis: snapshot.quote.basis,
+    amount: snapshot.result.amount,
+    currency: snapshot.result.currency,
+    convertedAmount: snapshot.result.convertedAmount,
+    targetCurrency: snapshot.result.targetCurrency,
+  });
 }
 
 async function buildOrderItemRows(
@@ -217,7 +234,8 @@ export async function createOrder(input: unknown): Promise<OrderActionResult> {
   const { rows } = await buildOrderItemRows(user.companyId, data.items, data.displayCurrency);
 
   // Freeze the rates used, so a saved quote does not move when rates change.
-  const ratesSnapshot = JSON.stringify(await getExchangeRates(user.companyId));
+  const exchangeRates = await getExchangeRates(user.companyId);
+  const ratesSnapshot = JSON.stringify(exchangeRates);
   // Freeze the bank too: the proforma must keep printing the same account
   // even if Settings later changes which one is the default.
   const companyBanks = await db
@@ -255,6 +273,18 @@ export async function createOrder(input: unknown): Promise<OrderActionResult> {
 
     for (const row of rows) {
       await tx.insert(orderItems).values({ companyId: user.companyId, orderId: inserted.id, ...row });
+    }
+    if (data.freight) {
+      await recordFreightRevision(tx, {
+        companyId: user.companyId,
+        orderId: inserted.id,
+        userId: user.id,
+        orderVersion: 1,
+        displayCurrency: data.displayCurrency,
+        quote: data.freight,
+        lines: rows,
+        rates: exchangeRates,
+      });
     }
     return inserted.id;
   });
@@ -317,7 +347,8 @@ export async function updateOrder(
         ? await buildPartiesSnapshot(user.companyId, data.clientId, before.bankAccountId)
         : before.partiesSnapshot;
 
-  const conflicted = await db.transaction(async (tx) => {
+  const liveRates = await getExchangeRates(user.companyId);
+  const outcome = await db.transaction(async (tx) => {
     const won = await tx
       .update(orders)
       .set({
@@ -344,15 +375,34 @@ export async function updateOrder(
         ),
       )
       .returning({ id: orders.id });
-    if (won.length === 0) return true;
+    if (won.length === 0) return { conflicted: true, freightChanged: false };
 
     await tx.delete(orderItems).where(eq(orderItems.orderId, id));
     for (const row of rows) {
       await tx.insert(orderItems).values({ companyId: user.companyId, orderId: id, ...row });
     }
-    return false;
+    const freightChanged = data.freight
+      ? await recordFreightRevision(tx, {
+          companyId: user.companyId,
+          orderId: id,
+          userId,
+          orderVersion: data.version + 1,
+          displayCurrency: data.displayCurrency,
+          quote: data.freight,
+          lines: rows,
+          rates: liveRates,
+        })
+      : await recalculateStoredFreight(tx, {
+          companyId: user.companyId,
+          orderId: id,
+          userId,
+          orderVersion: data.version + 1,
+          displayCurrency: data.displayCurrency,
+          lines: rows,
+        });
+    return { conflicted: false, freightChanged };
   });
-  if (conflicted) return { error: "conflict" };
+  if (outcome.conflicted) return { error: "conflict" };
 
   {
     const productIds = [
@@ -392,6 +442,7 @@ export async function updateOrder(
     }
   }
 
+  if (outcome.freightChanged) await logLatestFreight(user.companyId, id, userId);
   revalidatePath("/orders");
   revalidatePath(`/orders/${id}`);
   return redirect({ href: `/orders/${id}`, locale: (await getLocale()) as Locale });
@@ -834,12 +885,17 @@ export async function applyCatalogRefresh(
     if (diff.moq) changes.push({ code: "line_moq", sku: diff.sku, from: diff.moq.from, to: diff.moq.to });
   }
 
+  const currentItems = await db
+    .select()
+    .from(orderItems)
+    .where(and(eq(orderItems.companyId, user.companyId), eq(orderItems.orderId, orderId)));
+  const refreshById = new Map(result.updates.map((update) => [update.itemId, update.fresh]));
   // One transaction, entered by winning the version race: the refresh was
   // computed against the order as read above, so an edit landing in between
   // makes this computation stale — that's a conflict, never a half-applied
   // mix of old and new lines. Winning also moves the version, so a stale
   // editor's later save conflicts in turn instead of overwriting the refresh.
-  const conflicted = await db.transaction(async (tx) => {
+  const outcome = await db.transaction(async (tx) => {
     const won = await tx
       .update(orders)
       .set({ version: result.order.version + 1, updatedAt: new Date().toISOString() })
@@ -851,14 +907,24 @@ export async function applyCatalogRefresh(
         ),
       )
       .returning({ id: orders.id });
-    if (won.length === 0) return true;
+    if (won.length === 0) return { conflicted: true, freightChanged: false };
     for (const { itemId, fresh } of result.updates) {
       await tx.update(orderItems).set(fresh).where(eq(orderItems.id, itemId));
     }
-    return false;
+    const nextLines = currentItems.map((item) => ({ ...item, ...refreshById.get(item.id) }));
+    const freightChanged = await recalculateStoredFreight(tx, {
+      companyId: user.companyId,
+      orderId,
+      userId: user.id,
+      orderVersion: result.order.version + 1,
+      displayCurrency: result.order.displayCurrency,
+      lines: nextLines,
+    });
+    return { conflicted: false, freightChanged };
   });
-  if (conflicted) return { error: "conflict" };
+  if (outcome.conflicted) return { error: "conflict" };
   await logOrderEvent(orderId, user.id, "refreshed", { changes });
+  if (outcome.freightChanged) await logOrderEvent(orderId, user.id, "freight_estimated", { recalculated: true });
 
   revalidatePath("/[locale]/orders/[id]", "page");
   revalidatePath("/[locale]/orders/[id]/proforma", "page");

@@ -176,8 +176,8 @@ export const products = pgTable(
     boardText: text("board_text").notNull().default(""),
     aiNotes: text("ai_notes").notNull().default(""),
     /**
-     * Customs classification and the destination's import duty, for the
-     * landed-cost estimate. The AI proposes an HS code (6 digits, or the
+     * Customs classification and the destination's checked import-duty
+     * reference. The AI proposes an HS code (6 digits, or the
      * 8-digit Mercosur NCM) and an ad valorem duty rate per destination;
      * a person keeps or corrects them. Null duty means "not known yet".
      */
@@ -319,10 +319,8 @@ export const productImages = pgTable(
 );
 
 /**
- * Shipping cost estimates per destination, append-only: each row is what
- * freight cost on a date, so the history reads as a log and the newest row
- * per destination is the estimate in force. Feeds the landed-cost figure on
- * the product form; never an invoice.
+ * Reusable freight quotes, appended from an order. An order keeps its own
+ * calculation snapshot, so a later quote never rewrites an earlier estimate.
  */
 export const shippingRates = pgTable(
   "shipping_rates",
@@ -332,13 +330,18 @@ export const shippingRates = pgTable(
       .notNull()
       .references(() => companies.id),
     destination: text("destination", { enum: ["BR", "PY"] }).notNull(),
-    /** LCL shares a container; FCL books a whole one. Each mode has its own estimate in force. */
-    mode: text("mode", { enum: ["lcl", "fcl"] }).notNull().default("lcl"),
-    /** How the quote is written: per m³, or a whole container spread over usable_cbm. */
-    basis: text("basis", { enum: ["per_cbm", "per_40hq"] }).notNull().default("per_cbm"),
+    mode: text("mode", { enum: ["lcl", "fcl", "air"] }).notNull().default("lcl"),
+    basis: text("basis", { enum: ["per_cbm", "per_kg", "per_container", "flat"] }).notNull().default("per_cbm"),
     amount: numeric("amount", { precision: 14, scale: 4, mode: "number" }).notNull(),
     currency: text("currency").notNull().default("USD"),
     usableCbm: numeric("usable_cbm", { precision: 8, scale: 2, mode: "number" }).notNull().default(68),
+    minimumUnits: numeric("minimum_units", { precision: 14, scale: 3, mode: "number" }).notNull().default(0),
+    minimumAmount: numeric("minimum_amount", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+    fixedAmount: numeric("fixed_amount", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+    volumetricDivisor: integer("volumetric_divisor").notNull().default(6000),
+    containerType: text("container_type", { enum: ["", "20GP", "40GP", "40HQ"] }).notNull().default(""),
+    maxWeightKg: numeric("max_weight_kg", { precision: 12, scale: 3, mode: "number" }).notNull().default(0),
+    origin: text("origin").notNull().default(""),
     note: text("note").notNull().default(""),
     effectiveFrom: date("effective_from", { mode: "string" }).notNull(),
     createdBy: integer("created_by"),
@@ -346,6 +349,7 @@ export const shippingRates = pgTable(
   },
   (table) => [
     index("shipping_rates_company_dest_idx").on(table.companyId, table.destination, table.mode, table.effectiveFrom),
+    uniqueIndex("shipping_rates_company_id_uq").on(table.companyId, table.id),
     foreignKey({
       name: "shipping_rates_company_created_by_fk",
       columns: [table.companyId, table.createdBy],
@@ -957,6 +961,43 @@ export const orderItems = pgTable(
   ],
 );
 
+/** A freight quote applied to the order's measurements at one point in time. */
+export const orderFreightEstimates = pgTable(
+  "order_freight_estimates",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("company_id").notNull().references(() => companies.id),
+    orderId: integer("order_id").notNull(),
+    rateId: integer("rate_id"),
+    orderVersion: integer("order_version").notNull(),
+    displayCurrency: text("display_currency").notNull(),
+    quoteSnapshot: text("quote_snapshot").notNull(),
+    metricsSnapshot: text("metrics_snapshot").notNull(),
+    resultSnapshot: text("result_snapshot").notNull(),
+    ratesSnapshot: text("rates_snapshot").notNull().default("{}"),
+    createdBy: integer("created_by"),
+    createdAt: text("created_at").notNull().default(utcNow),
+  },
+  (table) => [
+    index("order_freight_estimates_order_idx").on(table.companyId, table.orderId, table.id),
+    foreignKey({
+      name: "order_freight_estimates_company_order_fk",
+      columns: [table.companyId, table.orderId],
+      foreignColumns: [orders.companyId, orders.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "order_freight_estimates_company_rate_fk",
+      columns: [table.companyId, table.rateId],
+      foreignColumns: [shippingRates.companyId, shippingRates.id],
+    }),
+    foreignKey({
+      name: "order_freight_estimates_company_created_by_fk",
+      columns: [table.companyId, table.createdBy],
+      foreignColumns: [users.companyId, users.id],
+    }),
+  ],
+);
+
 /**
  * Files attached to an order — the supplier's invoice above all, but packing
  * lists, bills of lading and inspection reports all end up in the same file
@@ -1219,6 +1260,7 @@ export const orderEvents = pgTable(
         "document_removed",
         "dossier",
         "packing",
+        "freight_estimated",
       ],
     }).notNull(),
     /** JSON payload; shape depends on kind. See src/lib/order-log.ts. */

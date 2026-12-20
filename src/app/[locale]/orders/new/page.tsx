@@ -3,6 +3,7 @@ import { getCategories, getProducts, getImageDetailsByProduct } from "@/lib/quer
 import { currentProductThumbPath } from "@/lib/queries/current-thumb";
 import { getContactsByType } from "@/lib/queries/contacts";
 import { getExchangeRates } from "@/lib/queries/orders";
+import { getLatestCompanyFreightQuotes } from "@/lib/queries/freight";
 import { localizeField } from "@/lib/localize";
 import type { Locale } from "@/i18n/routing";
 import { OrderBuilder, type BuilderProduct } from "@/components/orders/order-builder";
@@ -19,12 +20,13 @@ export default async function NewOrderPage({
   const { locale } = await params;
   const t = await getTranslations("orders");
 
-  const [products, categories, clients, suppliers, rates] = await Promise.all([
+  const [products, categories, clients, suppliers, rates, freightQuotes] = await Promise.all([
     getProducts(companyId, { activeOnly: true }),
     getCategories(companyId),
     getContactsByType(companyId, "client"),
     getContactsByType(companyId, "supplier"),
     getExchangeRates(companyId),
+    getLatestCompanyFreightQuotes(companyId),
   ]);
   const imagesByProduct = await getImageDetailsByProduct(products.map((p) => p.id));
 
@@ -77,6 +79,7 @@ export default async function NewOrderPage({
         suppliers={builderSuppliers}
         clients={clients}
         rates={rates}
+        freightQuotes={freightQuotes}
       />
     </div>
   );

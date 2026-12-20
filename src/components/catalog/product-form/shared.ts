@@ -1,4 +1,4 @@
-import type { Destination } from "@/lib/landed-cost";
+import type { Destination } from "@/lib/freight-estimate";
 
 /**
  * What the product form's parts share: the values a product arrives with,

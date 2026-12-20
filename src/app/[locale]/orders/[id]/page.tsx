@@ -5,6 +5,9 @@ import { getProducts } from "@/lib/queries/catalog";
 import { getOrderFinanceRows, parseRatesSnapshot, getExchangeRates } from "@/lib/queries/orders";
 import { getUserNames } from "@/lib/queries/users";
 import { getBankAccounts, getCompanyProfile } from "@/lib/queries/settings";
+import { getLatestCompanyFreightQuotes, getOrderFreightHistory } from "@/lib/queries/freight";
+import { SavedFreightEstimate } from "@/components/orders/freight-estimate";
+import { shipmentMetrics } from "@/lib/freight-estimate";
 import type { Locale } from "@/i18n/routing";
 import { computeOrderFinanceView, convert, formatCbm, roundMoney, UnknownCurrencyError } from "@/lib/calculations";
 import { computeSupplierBalances } from "@/lib/supplier-balances";
@@ -59,13 +62,15 @@ export default async function OrderDetailPage({
   const proformaT = await getTranslations("proforma");
   const followupT = await getTranslations("followup");
 
-  const [view, userNames, finance, bankAccounts, profile, { result: requestedResult }] =
+  const [view, userNames, finance, bankAccounts, profile, freightHistory, freightQuotes, { result: requestedResult }] =
     await Promise.all([
       getOrderView(companyId, Number(id), locale as Locale),
       getUserNames(companyId),
       getOrderFinanceRows(Number(id)),
       getBankAccounts(companyId),
       getCompanyProfile(companyId),
+      getOrderFreightHistory(companyId, Number(id)),
+      getLatestCompanyFreightQuotes(companyId),
       searchParams,
     ]);
   if (!view) notFound();
@@ -180,6 +185,27 @@ export default async function OrderDetailPage({
   );
   const resultCurrencies = Object.keys(effectiveRates).sort();
   const liveRates = await getExchangeRates(companyId);
+  const freightMetrics = shipmentMetrics(rows.map((row) => ({
+    quantity: row.quantity,
+    cartons: row.cartons ?? 0,
+    cbm: row.lineCbm,
+    weightKg: row.lineWeightKg,
+    hasVolume: row.lineCbm > 0 && (row.perCarton <= 0 || row.cartonCbm > 0),
+    hasWeight: row.lineWeightKg > 0 && (row.perCarton <= 0 || row.cartonWeightKg > 0),
+  })));
+  const actualFreightRows = finance.expenses.filter((expense) => expense.category === "freight");
+  let actualFreightIncomplete = false;
+  const actualFreightAmount = roundMoney(actualFreightRows.reduce((sum, expense) => {
+    try {
+      return sum + convert(expense.amount, expense.currency, quote, { ...effectiveRates, ...parseRatesSnapshot(expense.ratesSnapshot) });
+    } catch (error) {
+      if (error instanceof UnknownCurrencyError) {
+        actualFreightIncomplete = true;
+        return sum;
+      }
+      throw error;
+    }
+  }, 0));
 
   // Lines whose product had no measurements when the order was saved.
   const hasUnmeasured = rows.some((r) => r.lineCbm <= 0 || r.lineWeightKg <= 0);
@@ -465,6 +491,23 @@ export default async function OrderDetailPage({
               cartons: r.cartons,
               confirmed: r.packingConfirmed,
             }))}
+          />
+          <SavedFreightEstimate
+            key={`${order.id}-${order.version}`}
+            orderId={order.id}
+            version={order.version}
+            initial={freightHistory[0]?.quote ?? null}
+            history={freightHistory}
+            metrics={freightMetrics}
+            targetCurrency={order.displayCurrency}
+            rates={liveRates}
+            quotes={freightQuotes}
+            actual={actualFreightRows.length > 0 ? {
+              amount: actualFreightAmount,
+              currency: quote,
+              count: actualFreightRows.length,
+              incomplete: actualFreightIncomplete,
+            } : undefined}
           />
           <div className="scroll-mt-20" id="labels">
             <LabelsCard

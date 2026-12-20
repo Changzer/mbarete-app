@@ -57,9 +57,10 @@ test("China's export code is exactly ten digits", () => {
 });
 
 test("shipping quotes reject impossible dates and values that cannot be stored", () => {
-  const quote = { destination: "BR", mode: "fcl", basis: "per_40hq", amount: "6800,50", currency: "usd", usableCbm: "68,5", effectiveFrom: "2026-09-17" };
+  const quote = { destination: "BR", mode: "fcl", basis: "per_container", amount: "6800,50", currency: "usd", usableCbm: "68,5", effectiveFrom: "2026-09-17" };
   assert.equal(shippingRateSchema.parse(quote).amount, 6800.5);
   assert.equal(shippingRateSchema.parse(quote).usableCbm, 68.5);
+  assert.equal(shippingRateSchema.parse(quote).currency, "USD");
   for (const effectiveFrom of ["2026-02-30", "2026-13-01", "garbage"]) {
     assert.equal(shippingRateSchema.safeParse({ ...quote, effectiveFrom }).success, false);
   }

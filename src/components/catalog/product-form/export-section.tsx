@@ -8,9 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Field } from "@/components/ui/disclosure";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { LandedCostBox } from "@/components/catalog/landed-cost-box";
-import { DESTINATIONS, type Destination, type RatesByMode } from "@/lib/landed-cost";
-import type { CurrencyRates } from "@/lib/calculations";
+import { DESTINATIONS, type Destination } from "@/lib/freight-estimate";
 import { readErrorKey } from "./submit-checks";
 import type { DutySuggestions, ProductFormValues } from "./shared";
 import type { PhotoReading } from "./use-photo-reading";
@@ -18,9 +16,9 @@ import type { PhotoReading } from "./use-photo-reading";
 export type CustomsUnit = "pcs" | "set" | "pair";
 
 /**
- * Optional office work: the import side (NCM, destination, duty, the landed
- * cost it adds up to) and the Chinese export declaration. Mounted fields keep
- * their values while folded.
+ * Optional office work: the import side (NCM, destination and checked duty
+ * references) and the Chinese export declaration. Freight is estimated on the
+ * whole order, never on one product. Mounted fields keep their values folded.
  */
 export function ExportSection({
   detailsRef,
@@ -37,7 +35,6 @@ export function ExportSection({
   onSuggestedDutiesChange,
   customsUnit,
   onCustomsUnitChange,
-  landedCost,
 }: {
   detailsRef: RefObject<HTMLDetailsElement | null>;
   defaults?: Partial<ProductFormValues>;
@@ -54,16 +51,6 @@ export function ExportSection({
   onSuggestedDutiesChange: (next: DutySuggestions | ((prev: DutySuggestions) => DutySuggestions)) => void;
   customsUnit: CustomsUnit;
   onCustomsUnitChange: (value: CustomsUnit) => void;
-  landedCost: {
-    priceText: string;
-    currency: string;
-    cartonCbm: number;
-    estimatedCarton: boolean;
-    qtyPerBox: number;
-    shippingRates: Partial<Record<Destination, RatesByMode>>;
-    rates: CurrencyRates;
-    target: string;
-  };
 }) {
   const t = useTranslations("catalog");
   const setDuty = destination === "BR" ? onDutyBrChange : onDutyPyChange;
@@ -158,17 +145,6 @@ export function ExportSection({
             </div>
           ) : null}
         </Field> : null}
-        {destination ? <LandedCostBox
-          priceText={landedCost.priceText}
-          currency={landedCost.currency}
-          cartonCbm={landedCost.cartonCbm}
-          estimatedCarton={landedCost.estimatedCarton}
-          qtyPerBox={landedCost.qtyPerBox}
-          dutyText={destination === "BR" ? dutyBr : dutyPy}
-          shipping={landedCost.shippingRates[destination] ?? {}}
-          rates={landedCost.rates}
-          target={landedCost.target}
-        /> : null}
         {/* What the Chinese side of the border files: China's own code,
             the declaration elements and the unit the quantity is declared
             in. They feed the customs pack's 报关单. */}

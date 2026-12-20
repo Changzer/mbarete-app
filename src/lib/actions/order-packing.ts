@@ -8,6 +8,7 @@ import { orderItems, orders, products } from "@/db/schema";
 import { requireUser, requireModuleAction } from "@/lib/authz";
 import { deriveLineFigures } from "@/lib/calculations";
 import { logOrderEvent, type PackingChange } from "@/lib/order-log";
+import { recalculateStoredFreight } from "@/lib/order-freight";
 
 /**
  * The order's packing as the factory actually packed it. A supplier quotes
@@ -128,7 +129,8 @@ export async function updateOrderPacking(orderId: number, input: unknown): Promi
   }
   if (updates.length === 0) return { version: order.version };
 
-  const nextVersion = await db.transaction(async (tx) => {
+  const updatesById = new Map(updates.map((update) => [update.itemId, update.set]));
+  const outcome = await db.transaction(async (tx) => {
     const won = await tx
       .update(orders)
       .set({ version: order.version + 1, updatedBy: user.id, updatedAt: new Date().toISOString() })
@@ -141,12 +143,22 @@ export async function updateOrderPacking(orderId: number, input: unknown): Promi
         .set(set)
         .where(and(eq(orderItems.companyId, user.companyId), eq(orderItems.orderId, orderId), eq(orderItems.id, itemId)));
     }
-    return won[0].version;
+    const nextLines = items.map((item) => ({ ...item, ...updatesById.get(item.id) }));
+    const freightChanged = await recalculateStoredFreight(tx, {
+      companyId: user.companyId,
+      orderId,
+      userId: user.id,
+      orderVersion: won[0].version,
+      displayCurrency: order.displayCurrency,
+      lines: nextLines,
+    });
+    return { version: won[0].version, freightChanged };
   });
-  if (nextVersion === null) return { error: "conflict" };
+  if (outcome === null) return { error: "conflict" };
 
   await logOrderEvent(orderId, user.id, "packing", { lines: changes });
+  if (outcome.freightChanged) await logOrderEvent(orderId, user.id, "freight_estimated", { recalculated: true });
   revalidatePath("/[locale]/orders/[id]", "page");
   revalidatePath("/[locale]/followup", "page");
-  return { version: nextVersion };
+  return { version: outcome.version };
 }
