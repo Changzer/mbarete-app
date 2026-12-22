@@ -917,6 +917,11 @@ export const orders = pgTable(
     }),
     foreignKey({
       name: "orders_company_bank_fk",
+      columns: [table.companyId, table.bankAccountId],
+      foreignColumns: [bankAccounts.companyId, bankAccounts.id],
+    }),
+    foreignKey({
+      name: "orders_company_legal_bank_fk",
       columns: [table.companyId, table.legalEntityId, table.bankAccountId],
       foreignColumns: [bankAccounts.companyId, bankAccounts.legalEntityId, bankAccounts.id],
     }),
@@ -1193,11 +1198,21 @@ export const orderPayments = pgTable(
     }),
     foreignKey({
       name: "order_payments_company_cash_account_fk",
+      columns: [table.companyId, table.cashAccountId],
+      foreignColumns: [bankAccounts.companyId, bankAccounts.id],
+    }),
+    foreignKey({
+      name: "order_payments_company_legal_cash_account_fk",
       columns: [table.companyId, table.legalEntityId, table.cashAccountId],
       foreignColumns: [bankAccounts.companyId, bankAccounts.legalEntityId, bankAccounts.id],
     }),
     foreignKey({
       name: "order_payments_company_settlement_account_fk",
+      columns: [table.companyId, table.settlementAccountId],
+      foreignColumns: [bankAccounts.companyId, bankAccounts.id],
+    }),
+    foreignKey({
+      name: "order_payments_company_legal_settlement_account_fk",
       columns: [table.companyId, table.legalEntityId, table.settlementAccountId],
       foreignColumns: [bankAccounts.companyId, bankAccounts.legalEntityId, bankAccounts.id],
     }),
@@ -1208,6 +1223,11 @@ export const orderPayments = pgTable(
     }),
     foreignKey({
       name: "order_payments_company_order_fk",
+      columns: [table.companyId, table.orderId],
+      foreignColumns: [orders.companyId, orders.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "order_payments_company_legal_order_fk",
       columns: [table.companyId, table.legalEntityId, table.orderId],
       foreignColumns: [orders.companyId, orders.legalEntityId, orders.id],
     }).onDelete("cascade"),
@@ -1257,6 +1277,11 @@ export const orderExpenses = pgTable(
       .where(sql`${table.statementDocumentId} is not null`),
     foreignKey({
       name: "order_expenses_company_account_fk",
+      columns: [table.companyId, table.accountId],
+      foreignColumns: [bankAccounts.companyId, bankAccounts.id],
+    }),
+    foreignKey({
+      name: "order_expenses_company_legal_account_fk",
       columns: [table.companyId, table.legalEntityId, table.accountId],
       foreignColumns: [bankAccounts.companyId, bankAccounts.legalEntityId, bankAccounts.id],
     }),
@@ -1267,6 +1292,11 @@ export const orderExpenses = pgTable(
     }),
     foreignKey({
       name: "order_expenses_company_order_fk",
+      columns: [table.companyId, table.orderId],
+      foreignColumns: [orders.companyId, orders.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "order_expenses_company_legal_order_fk",
       columns: [table.companyId, table.legalEntityId, table.orderId],
       foreignColumns: [orders.companyId, orders.legalEntityId, orders.id],
     }).onDelete("cascade"),

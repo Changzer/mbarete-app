@@ -68,6 +68,12 @@ async function main() {
     );
     await target.query("INSERT INTO order_payments (company_id,legal_entity_id,order_id,direction,amount,currency,paid_on,cash_account_id) VALUES ($1,$2,$3,'in',10,'CNY','2026-01-02',$4)", [company, primary.id, order, account]);
     assert.equal(Number((await target.query("SELECT sum(amount)::float8 AS total FROM order_payments WHERE order_id=$1", [order])).rows[0].total), 110);
+    const legacyOrder = (await target.query("INSERT INTO orders (company_id,order_number,client_id,created_by) VALUES ($1,'LEGACY-NULL-ISSUER',$2,$3) RETURNING id", [company, client, user])).rows[0].id;
+    await target.query("INSERT INTO order_payments (company_id,order_id,direction,amount,currency,paid_on) VALUES ($1,$2,'in',5,'CNY','2026-01-01')", [company, legacyOrder]);
+    await target.query("INSERT INTO order_expenses (company_id,order_id,category,amount,currency,spent_on) VALUES ($1,$2,'other',2,'CNY','2026-01-01')", [company, legacyOrder]);
+    await target.query("DELETE FROM orders WHERE id=$1", [legacyOrder]);
+    assert.equal((await target.query("SELECT count(*)::int AS n FROM order_payments WHERE order_id=$1", [legacyOrder])).rows[0].n, 0, "legacy payments still cascade");
+    assert.equal((await target.query("SELECT count(*)::int AS n FROM order_expenses WHERE order_id=$1", [legacyOrder])).rows[0].n, 0, "legacy expenses still cascade");
 
     await migrate(drizzle(target), { migrationsFolder: "drizzle" });
     assert.equal((await target.query('SELECT count(*)::int AS n FROM drizzle."__drizzle_migrations"')).rows[0].n, journal.entries.length, "repeat migration is a no-op");
