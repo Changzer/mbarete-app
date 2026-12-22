@@ -31,6 +31,8 @@
     "test:bank-ledger-migration": "tsx scripts/test-bank-ledger-migration.ts",
     "test:order-freight": "node --test src/ui-tests/order-freight.spec.mjs",
     "test:order-freight-migration": "tsx scripts/test-order-freight-migration.ts",
+    "test:legal-entities": "node --test src/ui-tests/legal-entities.spec.mjs",
+    "test:legal-entity-migration": "tsx scripts/test-legal-entity-migration.ts",
     "test:vat": "node --test src/ui-tests/supplier-vat.spec.mjs",
     "test:vat-migration": "tsx scripts/test-supplier-vat-migration.ts",
     "test:documents": "node --test src/ui-tests/dossier-upload.spec.mjs",

@@ -13,6 +13,7 @@ import { getOperatingCashData } from "@/lib/queries/operating-cash";
 import { computeOperatingCash } from "@/lib/operating-cash";
 import { OperatingCash } from "@/components/finance/operating-cash";
 import { convert } from "@/lib/calculations";
+import { getLegalEntities } from "@/lib/queries/legal-entities";
 
 /**
  * The whole business on one page: expected results, open balances in both
@@ -23,7 +24,7 @@ import { convert } from "@/lib/calculations";
 export default async function FinancePage({
   searchParams,
 }: {
-  searchParams: Promise<{ currency?: string }>;
+  searchParams: Promise<{ currency?: string; issuer?: string }>;
 }) {
   // The finance report is the business's bottom line — admin eyes only.
   const user = await sessionUser();
@@ -32,26 +33,48 @@ export default async function FinancePage({
   }
   await requireModulePage(user!, "finance");
 
-  const { currency } = await searchParams;
+  const { currency, issuer } = await searchParams;
   const t = await getTranslations("financeReport");
   const financeT = await getTranslations("finance");
 
-  const { orders, rates } = await getFinanceData(user!.companyId);
-  const intakeOrders = await getFinanceIntakeOrders(user!.companyId);
-  const closes = await listPeriodCloses(user!.companyId);
+  const [{ orders, rates }, legalEntities, intakeOrders, closes] = await Promise.all([
+    getFinanceData(user!.companyId),
+    getLegalEntities(user!.companyId),
+    getFinanceIntakeOrders(user!.companyId),
+    listPeriodCloses(user!.companyId),
+  ]);
+  const primary = legalEntities.find((entity) => entity.isPrimary) ?? legalEntities[0];
+  const requestedIssuer = Number(issuer);
+  const selectedIssuerId = issuer === "all"
+    ? null
+    : legalEntities.some((entity) => entity.id === requestedIssuer) ? requestedIssuer : (primary?.id ?? null);
+  const selectedEntity = legalEntities.find((entity) => entity.id === selectedIssuerId);
+  const inEntity = (id: number | null | undefined) => !selectedIssuerId || id === selectedIssuerId || (id == null && selectedIssuerId === primary?.id);
+  const scopedOrders = orders.filter((order) => inEntity(order.legalEntityId));
+  const scopedIntakeOrders = intakeOrders.filter((order) => scopedOrders.some((candidate) => candidate.id === order.id));
   const codes = Object.keys(rates).sort();
-  // The company's functional currency (Settings) is where profit is real;
-  // the picker overrides it for one view.
-  const profile = await getCompanyProfile(user!.companyId);
+  const profile = await getCompanyProfile(user!.companyId, selectedIssuerId);
   const reportCurrency = pickReportCurrency(
     currency,
     resolveFunctionalCurrency(profile.functionalCurrency, rates),
     rates,
   );
-  const report = computeFinanceReport(orders, reportCurrency, rates);
+  const report = computeFinanceReport(scopedOrders, reportCurrency, rates);
   const cashData = await getOperatingCashData(user!.companyId);
-  const cashView = computeOperatingCash(cashData, new Date().toISOString().slice(0, 10), rates);
-  const overhead = cashData.operatingExpenses.reduce((sum, expense) => sum + convert(expense.amount, expense.currency, reportCurrency, rates), 0);
+  const scopedAccounts = cashData.accounts.filter((account) => inEntity(account.legalEntityId));
+  const accountIds = new Set(scopedAccounts.map((account) => account.id));
+  const scopedCashData = {
+    ...cashData,
+    accounts: scopedAccounts,
+    payments: cashData.payments.filter((payment) => inEntity(payment.legalEntityId) || (payment.cashAccountId != null && accountIds.has(payment.cashAccountId)) || (payment.settlementAccountId != null && accountIds.has(payment.settlementAccountId))),
+    orderExpenses: cashData.orderExpenses.filter((expense) => inEntity(expense.legalEntityId) || (expense.accountId != null && accountIds.has(expense.accountId))),
+    operatingExpenses: cashData.operatingExpenses.filter((expense) => accountIds.has(expense.accountId)),
+    transactions: cashData.transactions.filter((transaction) => accountIds.has(transaction.accountId) || (transaction.destinationAccountId != null && accountIds.has(transaction.destinationAccountId))),
+    balanceChecks: cashData.balanceChecks.filter((check) => accountIds.has(check.accountId)),
+    statementDocuments: cashData.statementDocuments?.filter((document) => accountIds.has(document.accountId)),
+  };
+  const cashView = computeOperatingCash(scopedCashData, new Date().toISOString().slice(0, 10), rates);
+  const overhead = scopedCashData.operatingExpenses.reduce((sum, expense) => sum + convert(expense.amount, expense.currency, reportCurrency, rates), 0);
   const companyNet = report.totals.expectedNet - overhead;
   const tailongBookCash = cashView.accounts.reduce((sum, account) => sum + convert(account.bookBalance, account.currency, reportCurrency, rates), 0);
 
@@ -95,7 +118,7 @@ export default async function FinancePage({
           {codes.map((code) => (
             <Link
               key={code}
-              href={`/finance?currency=${code}`}
+              href={`/finance?currency=${code}&issuer=${selectedIssuerId ?? "all"}`}
               className={`rounded-md px-2 py-1 ${
                 code === reportCurrency
                   ? "bg-action font-semibold text-white"
@@ -108,9 +131,15 @@ export default async function FinancePage({
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2" data-testid="issuer-filter">
+        <Link href={`/finance?currency=${reportCurrency}&issuer=all`} className={`rounded-full border px-3 py-1.5 text-[12px] font-semibold ${selectedIssuerId === null ? "border-action-chrome bg-action-soft text-action-chrome" : "border-line text-ink"}`}>{t("allCompanies")}</Link>
+        {legalEntities.map((entity) => <Link key={entity.id} href={`/finance?currency=${reportCurrency}&issuer=${entity.id}`} className={`rounded-full border px-3 py-1.5 text-[12px] font-semibold ${selectedIssuerId === entity.id ? "border-action-chrome bg-action-soft text-action-chrome" : "border-line text-ink"}`}>{entity.name}</Link>)}
+      </div>
+      <p className="text-xs text-sub">{selectedEntity ? t("entityBooks", { name: selectedEntity.name }) : t("consolidatedBooks")}</p>
+
       <p className="text-xs text-sub">{t("help")}</p>
 
-      <FinanceIntake orders={intakeOrders} accounts={cashView.accounts} aiConfigured={Boolean(visionProvider())} />
+      <FinanceIntake orders={scopedIntakeOrders} accounts={cashView.accounts} aiConfigured={Boolean(visionProvider())} />
 
       {report.missingRates.length > 0 ? (
         <p className="rounded-md border bg-warn-soft px-3 py-2 text-sm text-warn">
@@ -140,7 +169,7 @@ export default async function FinancePage({
         ))}
       </div>
 
-      <OperatingCash data={cashData} view={cashView} companyNet={companyNet} reportCurrency={reportCurrency} />
+      <OperatingCash data={scopedCashData} view={cashView} companyNet={companyNet} reportCurrency={reportCurrency} />
 
       {/* --- open balances, the actionable part --- */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

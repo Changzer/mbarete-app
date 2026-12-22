@@ -515,6 +515,10 @@
     "undo": "Undo",
     "allSuppliers": "All suppliers",
     "orderConflict": "This order changed while you were working — refresh the page to see the latest version, then try again.",
+    "issuingCompany": "Issuing company",
+    "issuingCompanyHelp": "The legal entity printed as seller on this order's documents. Its bank accounts and ledger apply.",
+    "issuerRequired": "Choose the issuing company before saving.",
+    "issuerLocked": "The issuing company cannot change after confirmation or once payments or expenses exist.",
     "refreshSupplier": "Supplier",
     "supplierNotRecorded": "Supplier not recorded",
     "refreshStale": "The order or catalog changed. Preview the changes again before applying.",
@@ -715,6 +719,14 @@
   "company": {
     "title": "Company details",
     "help": "Printed as the vendor block at the top of every proforma invoice.",
+    "entitiesHelp": "Your companies share the operational workspace. Each order chooses its issuing company; seller profiles, bank accounts and ledgers stay separate.",
+    "addEntity": "Add an issuing company",
+    "entityName": "Company display name",
+    "entityShortCode": "Short badge code",
+    "entityDocumentPrefix": "Optional document prefix",
+    "entityColor": "Follow-up color",
+    "entityInvalid": "Enter a unique name and a 2–12 character code using letters, numbers, dashes or underscores.",
+    "issuingCompany": "Issuing company",
     "companyName": "Company name",
     "taxId": "Tax ID / Business licence",
     "address": "Address",
@@ -1109,6 +1121,9 @@
   },
   "financeReport": {
     "title": "Finance",
+    "allCompanies": "All companies · consolidated",
+    "entityBooks": "Books for {name}. Shared products and contacts do not merge the underlying balances.",
+    "consolidatedBooks": "Consolidated management view across both legal entities. Use an entity view for its separate books.",
     "help": "Built from every order's own records. Each order is computed with the rates frozen when it was saved; only the cross-currency totals on this page use today's rates.",
     "reportCurrency": "Show in",
     "missingRates": "No exchange rate for {codes} — those entries are excluded from the totals. Add the rates in Settings.",
@@ -1194,7 +1209,8 @@
     "packingBackToCatalog": "Packing back to the catalog's figures: {names}",
     "freightEstimated": "Saved a freight estimate of {amount} {currency}.",
     "freightRecalculated": "Recalculated freight from the updated order measurements.",
-    "freightIncomplete": "Saved a freight quote; measurements are still incomplete."
+    "freightIncomplete": "Saved a freight quote; measurements are still incomplete.",
+    "issuerChanged": "Changed the issuing company from {from} to {to}."
   },
   "activity": {
     "title": "Activity",

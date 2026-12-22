@@ -2,8 +2,9 @@ import { notFound } from "next/navigation";
 import { redirect } from "@/i18n/navigation";
 import { isEditable } from "@/lib/order-status";
 import { getTranslations } from "next-intl/server";
-import { getOrderById, getExchangeRates } from "@/lib/queries/orders";
+import { getOrderById, getExchangeRates, getOrderFinanceRows } from "@/lib/queries/orders";
 import { getLatestCompanyFreightQuotes, getOrderFreightHistory } from "@/lib/queries/freight";
+import { getLegalEntities } from "@/lib/queries/legal-entities";
 import { getCategories, getProducts, getImageDetailsByProduct } from "@/lib/queries/catalog";
 import { currentProductThumbPath } from "@/lib/queries/current-thumb";
 import { getContactsByType } from "@/lib/queries/contacts";
@@ -32,7 +33,7 @@ export default async function EditOrderPage({
     redirect({ href: `/orders/${order.id}`, locale: locale as Locale });
   }
 
-  const [allProducts, categories, clients, suppliers, rates, freightQuotes, freightHistory] = await Promise.all([
+  const [allProducts, categories, clients, suppliers, rates, freightQuotes, freightHistory, legalEntities, finance] = await Promise.all([
     getProducts(companyId, { activeOnly: false }),
     getCategories(companyId),
     getContactsByType(companyId, "client"),
@@ -40,6 +41,8 @@ export default async function EditOrderPage({
     getExchangeRates(companyId),
     getLatestCompanyFreightQuotes(companyId),
     getOrderFreightHistory(companyId, order.id),
+    getLegalEntities(companyId),
+    getOrderFinanceRows(order.id),
   ]);
   const onOrder = new Set(items.map((i) => i.productId));
   const products = allProducts.filter((p) => p.active || onOrder.has(p.id));
@@ -127,6 +130,7 @@ export default async function EditOrderPage({
         clients={clients}
         rates={rates}
         freightQuotes={freightQuotes}
+        legalEntities={legalEntities}
         initial={{
           status: order.status === "confirmed" ? "confirmed" : "draft",
           version: order.version,
@@ -134,6 +138,8 @@ export default async function EditOrderPage({
           displayCurrency: order.displayCurrency,
           secondaryCurrency: order.secondaryCurrency,
           commissionPct: order.commissionPct,
+          legalEntityId: order.legalEntityId,
+          issuerLocked: order.status === "confirmed" || finance.payments.length > 0 || finance.expenses.length > 0,
           notes: order.notes,
           freight: freightHistory[0]?.quote,
           items: items.map((i) => ({

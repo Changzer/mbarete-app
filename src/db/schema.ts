@@ -435,6 +435,40 @@ export const companyProfile = pgTable("company_profile", {
   updatedAt: text("updated_at").notNull().default(utcNow),
 });
 
+export const legalEntities = pgTable(
+  "legal_entities",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("company_id").notNull().references(() => companies.id),
+    name: text("name").notNull(),
+    shortCode: text("short_code").notNull(),
+    color: text("color", { enum: ["red", "blue", "green", "amber", "purple"] }).notNull().default("blue"),
+    documentPrefix: text("document_prefix").notNull().default(""),
+    isPrimary: boolean("is_primary").notNull().default(false),
+    companyName: text("company_name").notNull().default(""),
+    addressLines: text("address_lines").notNull().default(""),
+    phone: text("phone").notNull().default(""),
+    email: text("email").notNull().default(""),
+    website: text("website").notNull().default(""),
+    taxId: text("tax_id").notNull().default(""),
+    logoPath: text("logo_path").notNull().default(""),
+    paymentTerms: text("payment_terms").notNull().default(""),
+    incoterms: text("incoterms").notNull().default(""),
+    validityDays: integer("validity_days").notNull().default(30),
+    footerNote: text("footer_note").notNull().default(""),
+    functionalCurrency: text("functional_currency").notNull().default(""),
+    active: boolean("active").notNull().default(true),
+    createdAt: text("created_at").notNull().default(utcNow),
+    updatedAt: text("updated_at").notNull().default(utcNow),
+  },
+  (table) => [
+    uniqueIndex("legal_entities_company_id_uq").on(table.companyId, table.id),
+    uniqueIndex("legal_entities_company_code_uq").on(table.companyId, table.shortCode),
+    uniqueIndex("legal_entities_primary_uq").on(table.companyId).where(sql`${table.isPrimary} = true`),
+    index("legal_entities_company_idx").on(table.companyId),
+  ],
+);
+
 /**
  * Beneficiary accounts a proforma can be paid into. Different clients pay
  * through different rails — a Brazilian client wires USD, a local one
@@ -448,6 +482,7 @@ export const bankAccounts = pgTable(
     companyId: integer("company_id")
       .notNull()
       .references(() => companies.id),
+    legalEntityId: integer("legal_entity_id"),
     /** Short name shown in dropdowns, e.g. "Tailong Bank — CNY". */
     label: text("label").notNull(),
     bankName: text("bank_name").notNull().default(""),
@@ -467,9 +502,15 @@ export const bankAccounts = pgTable(
   (table) => [
     index("bank_accounts_company_idx").on(table.companyId),
     uniqueIndex("bank_accounts_company_id_uq").on(table.companyId, table.id),
+    uniqueIndex("bank_accounts_company_legal_id_uq").on(table.companyId, table.legalEntityId, table.id),
     uniqueIndex("bank_accounts_tracked_currency_uq")
-      .on(table.companyId, sql`upper(trim(${table.currency}))`)
+      .on(table.companyId, table.legalEntityId, sql`upper(trim(${table.currency}))`)
       .where(sql`${table.trackBalance} = true`),
+    foreignKey({
+      name: "bank_accounts_company_legal_entity_fk",
+      columns: [table.companyId, table.legalEntityId],
+      foreignColumns: [legalEntities.companyId, legalEntities.id],
+    }),
   ],
 );
 
@@ -781,6 +822,7 @@ export const orders = pgTable(
     orderNumber: text("order_number").notNull(),
     // Composite FK below proves the client is this company's contact.
     clientId: integer("client_id").notNull(),
+    legalEntityId: integer("legal_entity_id"),
     status: text("status", {
       enum: ["draft", "confirmed", "shipped", "cancelled"],
     })
@@ -861,6 +903,7 @@ export const orders = pgTable(
   (table) => [
     uniqueIndex("orders_company_number_idx").on(table.companyId, table.orderNumber),
     uniqueIndex("orders_company_id_uq").on(table.companyId, table.id),
+    uniqueIndex("orders_company_legal_id_uq").on(table.companyId, table.legalEntityId, table.id),
     index("orders_company_status_idx").on(table.companyId, table.status),
     foreignKey({
       name: "orders_company_client_fk",
@@ -868,9 +911,14 @@ export const orders = pgTable(
       foreignColumns: [contacts.companyId, contacts.id],
     }),
     foreignKey({
+      name: "orders_company_legal_entity_fk",
+      columns: [table.companyId, table.legalEntityId],
+      foreignColumns: [legalEntities.companyId, legalEntities.id],
+    }),
+    foreignKey({
       name: "orders_company_bank_fk",
-      columns: [table.companyId, table.bankAccountId],
-      foreignColumns: [bankAccounts.companyId, bankAccounts.id],
+      columns: [table.companyId, table.legalEntityId, table.bankAccountId],
+      foreignColumns: [bankAccounts.companyId, bankAccounts.legalEntityId, bankAccounts.id],
     }),
     foreignKey({
       name: "orders_company_created_by_fk",
@@ -1090,6 +1138,7 @@ export const orderPayments = pgTable(
       .notNull()
       .references(() => companies.id),
     orderId: integer("order_id").notNull(),
+    legalEntityId: integer("legal_entity_id"),
     direction: text("direction", { enum: ["in", "out"] }).notNull(),
     /** The supplier paid on a mixed order; null is deliberately unassigned. */
     supplierId: integer("supplier_id"),
@@ -1144,13 +1193,13 @@ export const orderPayments = pgTable(
     }),
     foreignKey({
       name: "order_payments_company_cash_account_fk",
-      columns: [table.companyId, table.cashAccountId],
-      foreignColumns: [bankAccounts.companyId, bankAccounts.id],
+      columns: [table.companyId, table.legalEntityId, table.cashAccountId],
+      foreignColumns: [bankAccounts.companyId, bankAccounts.legalEntityId, bankAccounts.id],
     }),
     foreignKey({
       name: "order_payments_company_settlement_account_fk",
-      columns: [table.companyId, table.settlementAccountId],
-      foreignColumns: [bankAccounts.companyId, bankAccounts.id],
+      columns: [table.companyId, table.legalEntityId, table.settlementAccountId],
+      foreignColumns: [bankAccounts.companyId, bankAccounts.legalEntityId, bankAccounts.id],
     }),
     foreignKey({
       name: "order_payments_company_statement_fk",
@@ -1159,8 +1208,8 @@ export const orderPayments = pgTable(
     }),
     foreignKey({
       name: "order_payments_company_order_fk",
-      columns: [table.companyId, table.orderId],
-      foreignColumns: [orders.companyId, orders.id],
+      columns: [table.companyId, table.legalEntityId, table.orderId],
+      foreignColumns: [orders.companyId, orders.legalEntityId, orders.id],
     }).onDelete("cascade"),
     foreignKey({
       name: "order_payments_company_created_by_fk",
@@ -1179,6 +1228,7 @@ export const orderExpenses = pgTable(
       .notNull()
       .references(() => companies.id),
     orderId: integer("order_id").notNull(),
+    legalEntityId: integer("legal_entity_id"),
     category: text("category", {
       enum: ["freight", "customs", "inspection", "local_transport", "bank_fees", "other"],
     })
@@ -1207,8 +1257,8 @@ export const orderExpenses = pgTable(
       .where(sql`${table.statementDocumentId} is not null`),
     foreignKey({
       name: "order_expenses_company_account_fk",
-      columns: [table.companyId, table.accountId],
-      foreignColumns: [bankAccounts.companyId, bankAccounts.id],
+      columns: [table.companyId, table.legalEntityId, table.accountId],
+      foreignColumns: [bankAccounts.companyId, bankAccounts.legalEntityId, bankAccounts.id],
     }),
     foreignKey({
       name: "order_expenses_company_statement_fk",
@@ -1217,8 +1267,8 @@ export const orderExpenses = pgTable(
     }),
     foreignKey({
       name: "order_expenses_company_order_fk",
-      columns: [table.companyId, table.orderId],
-      foreignColumns: [orders.companyId, orders.id],
+      columns: [table.companyId, table.legalEntityId, table.orderId],
+      foreignColumns: [orders.companyId, orders.legalEntityId, orders.id],
     }).onDelete("cascade"),
     foreignKey({
       name: "order_expenses_company_created_by_fk",
@@ -1261,6 +1311,7 @@ export const orderEvents = pgTable(
         "dossier",
         "packing",
         "freight_estimated",
+        "issuer_changed",
       ],
     }).notNull(),
     /** JSON payload; shape depends on kind. See src/lib/order-log.ts. */

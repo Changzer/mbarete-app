@@ -50,6 +50,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
+export type IssuerOption = { id: number; name: string; shortCode: string; color: string };
+
 export type BuilderProduct = {
   id: number;
   sku: string;
@@ -93,6 +95,7 @@ export function OrderBuilder({
   clients,
   rates,
   freightQuotes,
+  legalEntities,
   mode,
   orderId,
   initial,
@@ -104,6 +107,7 @@ export function OrderBuilder({
   clients: Client[];
   rates: CurrencyRates;
   freightQuotes: FreightQuote[];
+  legalEntities: IssuerOption[];
   mode: "create" | "edit";
   orderId?: number;
   initial?: {
@@ -114,6 +118,8 @@ export function OrderBuilder({
     displayCurrency: string;
     secondaryCurrency: string;
     commissionPct: number;
+    legalEntityId?: number | null;
+    issuerLocked?: boolean;
     notes: string;
     freight?: FreightQuote;
     /** each line's sell price in the currency it was saved in */
@@ -125,6 +131,7 @@ export function OrderBuilder({
   const locale = useLocale();
   const [isPending, startTransition] = useTransition();
 
+  const [issuerId, setIssuerId] = useState(String(initial?.legalEntityId ?? legalEntities[0]?.id ?? ""));
   const [clientId, setClientId] = useState(
     initial?.clientId ? String(initial.clientId) : clients[0] ? String(clients[0].id) : "",
   );
@@ -379,6 +386,10 @@ export function OrderBuilder({
       setError("client");
       return;
     }
+    if (!issuerId) {
+      setError("issuer");
+      return;
+    }
     // A line with no price cannot be invoiced; the server refuses it, so say
     // which lines before the round trip rather than after it, silently.
     const unpriced = cartLines.filter((l) => !(l.product.sellPrice > 0)).map((l) => l.product.name);
@@ -394,6 +405,7 @@ export function OrderBuilder({
     }
     const payload = {
       clientId: Number(clientId),
+      legalEntityId: Number(issuerId),
       displayCurrency,
       secondaryCurrency,
       commissionPct: commissionValue,
@@ -489,6 +501,21 @@ export function OrderBuilder({
       <div className="lg:col-span-1">
         <div className="flex flex-col gap-4 rounded-[12px] border border-line bg-surface p-4 lg:sticky lg:top-20">
           <h2 className="font-mono text-[10.5px] font-bold uppercase tracking-[0.1em] text-sub">{t("cart")}</h2>
+
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="legalEntityId">{t("issuingCompany")}</Label>
+            <select
+              id="legalEntityId"
+              value={issuerId}
+              disabled={initial?.issuerLocked || initial?.status === "confirmed"}
+              onChange={(event) => setIssuerId(event.target.value)}
+              className="h-9 rounded-md border border-line bg-surface px-2 text-sm text-ink disabled:opacity-70"
+              data-testid="order-issuer"
+            >
+              {legalEntities.map((entity) => <option key={entity.id} value={entity.id}>{entity.name}</option>)}
+            </select>
+            <p className="text-[11px] leading-snug text-sub">{t("issuingCompanyHelp")}</p>
+          </div>
 
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
@@ -696,6 +723,9 @@ export function OrderBuilder({
           {error === "freight" ? (
             <p className="text-[12px] font-semibold text-danger" data-testid="freight-builder-error">{t("freightInvalid")}</p>
           ) : null}
+          {error === "issuer" || error === "issuerLocked" ? (
+            <p className="text-[12px] font-semibold text-danger" data-testid="issuer-error">{t(error === "issuer" ? "issuerRequired" : "issuerLocked")}</p>
+          ) : null}
           {error === "conflict" ? (
             <p className="text-[12px] font-semibold text-danger" data-testid="order-conflict">
               {t("orderConflict")}
@@ -706,7 +736,7 @@ export function OrderBuilder({
               {t("unpricedLines", { names: error.slice("price:".length) })}
             </p>
           ) : null}
-          {error && !["empty", "client", "frozen", "freight", "conflict"].includes(error) && !error.startsWith("price:") ? (
+          {error && !["empty", "client", "frozen", "freight", "issuer", "issuerLocked", "conflict"].includes(error) && !error.startsWith("price:") ? (
             <p className="text-[12px] font-semibold text-danger" data-testid="order-save-failed">
               {t("saveFailed")}
             </p>

@@ -18,6 +18,7 @@ import { canonicalCurrencyCode, canonicalCurrencyRates } from "@/lib/currency";
 
 export type FinanceOrderInput = {
   id: number;
+  legalEntityId?: number | null;
   orderNumber: string;
   clientName: string;
   status: "draft" | "confirmed" | "shipped" | "cancelled";

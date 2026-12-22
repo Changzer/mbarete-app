@@ -33,6 +33,7 @@ export async function getFinanceData(companyId: number): Promise<{
     db
       .select({
         id: orders.id,
+        legalEntityId: orders.legalEntityId,
         orderNumber: orders.orderNumber,
         status: orders.status,
         createdAt: orders.createdAt,
@@ -95,6 +96,7 @@ export async function getFinanceData(companyId: number): Promise<{
 
     return {
       id: order.id,
+      legalEntityId: order.legalEntityId,
       orderNumber: order.orderNumber,
       clientName: order.clientName ?? "—",
       status: order.status,

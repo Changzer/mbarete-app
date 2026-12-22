@@ -27,7 +27,8 @@ export type OrderEventKind =
   | "dossier"
   /** Lines' cartons set to the factory's figures, or back to the catalog's. */
   | "packing"
-  | "freight_estimated";
+  | "freight_estimated"
+  | "issuer_changed";
 
 /** One line's packing before and after, as the "packing" event carries it. */
 export type PackingChange = {

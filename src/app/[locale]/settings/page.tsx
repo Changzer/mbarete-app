@@ -4,12 +4,12 @@ import { sessionUser } from "@/lib/authz";
 import { db } from "@/db";
 import { exchangeRates } from "@/db/schema";
 import { asc, eq } from "drizzle-orm";
-import { getCompanyProfile, getBankAccounts, getShippingRates } from "@/lib/queries/settings";
+import { getBankAccounts, getShippingRates } from "@/lib/queries/settings";
 import { getUserNames } from "@/lib/queries/users";
 import { ShippingRatesManager } from "@/components/settings/shipping-rates-manager";
 import { ExchangeRateManager } from "@/components/settings/exchange-rate-manager";
-import { CompanyProfileForm } from "@/components/settings/company-profile-form";
-import { CompanyLogoCard } from "@/components/settings/company-logo-card";
+import { LegalEntitySettings } from "@/components/settings/legal-entity-settings";
+import { getLegalEntities, legalEntityProfile } from "@/lib/queries/legal-entities";
 import { BankAccountsManager } from "@/components/settings/bank-accounts-manager";
 
 export default async function SettingsPage() {
@@ -21,16 +21,16 @@ export default async function SettingsPage() {
   const t = await getTranslations("settings");
   const companyT = await getTranslations("company");
 
-  const [rates, profile, banks, shipping, userNames] = await Promise.all([
+  const [rates, banks, shipping, userNames, legalEntities] = await Promise.all([
     db
       .select()
       .from(exchangeRates)
       .where(eq(exchangeRates.companyId, user!.companyId))
       .orderBy(asc(exchangeRates.currencyCode)),
-    getCompanyProfile(user!.companyId),
     getBankAccounts(user!.companyId),
     getShippingRates(user!.companyId),
     getUserNames(user!.companyId),
+    getLegalEntities(user!.companyId),
   ]);
   const asOf = new Date().toISOString().slice(0, 10);
 
@@ -41,8 +41,10 @@ export default async function SettingsPage() {
           {companyT("title")}
         </h1>
         <div className="flex flex-col gap-4">
-          <CompanyLogoCard logoPath={profile.logoPath} />
-          <CompanyProfileForm profile={profile} currencies={rates.map((r) => r.currencyCode)} />
+          <LegalEntitySettings
+            entities={legalEntities.map((entity) => ({ entity, profile: legalEntityProfile(entity) }))}
+            currencies={rates.map((r) => r.currencyCode)}
+          />
         </div>
       </section>
 
@@ -50,7 +52,7 @@ export default async function SettingsPage() {
         <h2 className="mb-6 text-[23px] font-extrabold tracking-tight text-ink">
           {companyT("banksTitle")}
         </h2>
-        <BankAccountsManager accounts={banks} />
+        <BankAccountsManager accounts={banks} legalEntities={legalEntities} />
       </section>
 
       <section>

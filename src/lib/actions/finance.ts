@@ -132,8 +132,7 @@ export async function addPayment(
   formData: FormData,
 ): Promise<FinanceActionResult> {
   const user = await requireSession();
-  await requireOrder(user, orderId);
-
+  const order = await requireOrder(user, orderId);
   const parsed = paymentSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: "invalid" };
   if (parsed.data.direction === "in") parsed.data.supplierId = null;
@@ -154,7 +153,7 @@ export async function addPayment(
     const account = await db.select().from(bankAccounts)
       .where(and(eq(bankAccounts.companyId, user.companyId), eq(bankAccounts.id, parsed.data.settlementAccountId)))
       .limit(1).then(one);
-    if (!account || !account.trackBalance || !account.openingDate || !isTailongAccount(account)) return { error: "invalidSettlementAccount" };
+    if (!account || (order.legalEntityId !== null && account.legalEntityId !== order.legalEntityId) || !account.trackBalance || !account.openingDate || !isTailongAccount(account)) return { error: "invalidSettlementAccount" };
     if (canonicalCurrencyCode(account.currency) !== parsed.data.settlementCurrency) return { error: "accountCurrency" };
     settlement = calculateConversion({
       sourceAmount: parsed.data.amount,
@@ -186,7 +185,7 @@ export async function addPayment(
       const account = await db.select().from(bankAccounts)
         .where(and(eq(bankAccounts.companyId, user.companyId), eq(bankAccounts.id, parsed.data.cashAccountId)))
         .limit(1).then(one);
-      if (!account || !account.trackBalance || !account.openingDate || !isTailongAccount(account)) return { error: "invalidSettlementAccount" };
+      if (!account || (order.legalEntityId !== null && account.legalEntityId !== order.legalEntityId) || !account.trackBalance || !account.openingDate || !isTailongAccount(account)) return { error: "invalidSettlementAccount" };
       if (canonicalCurrencyCode(account.currency) !== parsed.data.currency) return { error: "accountCurrency" };
     }
     const receipt = await readReceipt(user.companyId, formData);
@@ -200,7 +199,7 @@ export async function addPayment(
 
   await db
     .insert(orderPayments)
-    .values({ companyId: user.companyId, orderId, createdBy: user.id, ratesSnapshot, ...settlement, ...documents, ...parsed.data });
+    .values({ companyId: user.companyId, orderId, legalEntityId: order.legalEntityId, createdBy: user.id, ratesSnapshot, ...settlement, ...documents, ...parsed.data });
   await logOrderEvent(orderId, user.id, "payment_added", parsed.data);
   refresh(orderId);
   return {};
@@ -290,7 +289,7 @@ export async function addExpense(
   formData: FormData,
 ): Promise<FinanceActionResult> {
   const user = await requireSession();
-  await requireOrder(user, orderId);
+  const order = await requireOrder(user, orderId);
 
   const parsed = expenseSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: "invalid" };
@@ -298,7 +297,7 @@ export async function addExpense(
     const account = await db.select().from(bankAccounts)
       .where(and(eq(bankAccounts.companyId, user.companyId), eq(bankAccounts.id, parsed.data.accountId)))
       .limit(1).then(one);
-    if (!account || !account.trackBalance || !account.openingDate || !isTailongAccount(account)) return { error: "invalidSettlementAccount" };
+    if (!account || (order.legalEntityId !== null && account.legalEntityId !== order.legalEntityId) || !account.trackBalance || !account.openingDate || !isTailongAccount(account)) return { error: "invalidSettlementAccount" };
     if (canonicalCurrencyCode(account.currency) !== parsed.data.currency) return { error: "accountCurrency" };
   }
 
@@ -309,7 +308,7 @@ export async function addExpense(
 
   await db
     .insert(orderExpenses)
-    .values({ companyId: user.companyId, orderId, createdBy: user.id, ratesSnapshot, ...receipt, ...parsed.data });
+    .values({ companyId: user.companyId, orderId, legalEntityId: order.legalEntityId, createdBy: user.id, ratesSnapshot, ...receipt, ...parsed.data });
   await logOrderEvent(orderId, user.id, "expense_added", parsed.data);
   refresh(orderId);
   return {};

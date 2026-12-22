@@ -35,10 +35,12 @@ function Field({
 export function CompanyProfileForm({
   profile,
   currencies,
+  legalEntityId,
 }: {
   profile: CompanyProfile;
   /** Codes in the rate table — the only currencies a result can be shown in. */
   currencies: string[];
+  legalEntityId?: number;
 }) {
   const t = useTranslations("company");
   const common = useTranslations("common");
@@ -52,6 +54,7 @@ export function CompanyProfileForm({
       <CardContent className="p-4">
         <p className="mb-4 text-sm text-sub">{t("help")}</p>
         <form action={formAction} className="flex flex-col gap-5">
+          {legalEntityId ? <input type="hidden" name="legalEntityId" value={legalEntityId} /> : null}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field name="companyName" label={t("companyName")} defaultValue={profile.companyName} />
             <Field name="taxId" label={t("taxId")} defaultValue={profile.taxId} />

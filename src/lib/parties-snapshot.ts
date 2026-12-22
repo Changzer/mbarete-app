@@ -22,6 +22,7 @@ import { resolveProformaBank, type ProformaBank } from "@/lib/proforma-bank";
  */
 export type PartiesSnapshot = {
   v: 1;
+  legalEntityId?: number | null;
   frozenAt: string;
   reconstructed?: true;
   client: {
@@ -53,7 +54,7 @@ export async function buildPartiesSnapshot(
   companyId: number,
   clientId: number,
   bankAccountId: number | null,
-  opts?: { reconstructed?: boolean },
+  opts?: { reconstructed?: boolean; legalEntityId?: number | null },
 ): Promise<string> {
   const [client, company, accounts] = await Promise.all([
     db
@@ -62,12 +63,13 @@ export async function buildPartiesSnapshot(
       .where(and(eq(contacts.companyId, companyId), eq(contacts.id, clientId)))
       .limit(1)
       .then(one),
-    getCompanyProfile(companyId),
-    getBankAccounts(companyId),
+    getCompanyProfile(companyId, opts?.legalEntityId),
+    getBankAccounts(companyId, opts?.legalEntityId),
   ]);
 
   const snapshot: PartiesSnapshot = {
     v: 1,
+    legalEntityId: opts?.legalEntityId ?? null,
     frozenAt: new Date().toISOString(),
     ...(opts?.reconstructed ? { reconstructed: true as const } : {}),
     client: client

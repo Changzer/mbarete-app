@@ -515,6 +515,10 @@
     "undo": "撤销",
     "allSuppliers": "全部供应商",
     "orderConflict": "该订单在您操作期间已被修改——请刷新页面查看最新版本后重试。",
+    "issuingCompany": "开票公司",
+    "issuingCompanyHelp": "作为卖方打印在此订单单据上的法律主体。其银行账户和账簿将用于此订单。",
+    "issuerRequired": "保存前请选择开票公司。",
+    "issuerLocked": "订单确认后或已有付款、费用记录时，不能更改开票公司。",
     "refreshSupplier": "供应商",
     "supplierNotRecorded": "未记录供应商",
     "refreshStale": "订单或目录已更改，请重新预览后再应用。",
@@ -715,6 +719,14 @@
   "company": {
     "title": "公司信息",
     "help": "打印在每张形式发票顶部的卖方信息栏。",
+    "entitiesHelp": "您的公司共享同一个运营工作区。每个订单选择开票公司；卖方资料、银行账户和账簿保持独立。",
+    "addEntity": "添加开票公司",
+    "entityName": "公司显示名称",
+    "entityShortCode": "跟单标记简称",
+    "entityDocumentPrefix": "可选单据编号前缀",
+    "entityColor": "跟单颜色",
+    "entityInvalid": "请输入不重复的名称和2至12位简称，可使用字母、数字、连字符或下划线。",
+    "issuingCompany": "开票公司",
     "companyName": "公司名称",
     "taxId": "税号 / 营业执照号",
     "address": "地址",
@@ -1109,6 +1121,9 @@
   },
   "financeReport": {
     "title": "财务",
+    "allCompanies": "全部公司 · 合并视图",
+    "entityBooks": "{name}的独立账簿。共享产品和联系人不会合并各公司的余额。",
+    "consolidatedBooks": "两个法律主体的合并管理视图。查看独立账簿请选择对应公司。",
     "help": "由每个订单自身的记录汇总而成。每个订单按其保存时冻结的汇率计算；仅本页的跨货币合计使用当前汇率。",
     "reportCurrency": "显示货币",
     "missingRates": "缺少 {codes} 的汇率——相关条目未计入合计。请在设置中添加汇率。",
@@ -1194,7 +1209,8 @@
     "packingBackToCatalog": "装箱恢复为目录数据：{names}",
     "freightEstimated": "保存了运费估算：{amount} {currency}。",
     "freightRecalculated": "已根据更新后的订单体积重量重新计算运费。",
-    "freightIncomplete": "已保存运费报价，但体积重量仍不完整。"
+    "freightIncomplete": "已保存运费报价，但体积重量仍不完整。",
+    "issuerChanged": "开票公司由 {from} 更改为 {to}。"
   },
   "activity": {
     "title": "操作记录",
