@@ -9,6 +9,7 @@ import type { CompanyProfile } from "@/lib/queries/settings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 
 const COLORS = { red: "#b64b3c", blue: "#356aa0", green: "#39775a", amber: "#a56b19", purple: "#76539b" };
 
@@ -55,6 +56,12 @@ export function LegalEntitySettings({ entities, currencies }: { entities: Entity
           <div className="flex flex-col gap-1.5"><Label htmlFor="entity-code">{t("entityShortCode")}</Label><Input id="entity-code" name="shortCode" required maxLength={12} placeholder="MB" /></div>
           <div className="flex flex-col gap-1.5"><Label htmlFor="entity-prefix">{t("entityDocumentPrefix")}</Label><Input id="entity-prefix" name="documentPrefix" maxLength={20} placeholder="MB-PI-" /></div>
           <div className="flex flex-col gap-1.5"><Label htmlFor="entity-color">{t("entityColor")}</Label><select id="entity-color" name="color" className="h-9 rounded-md border border-line bg-surface px-2 text-sm"><option value="red">Red</option><option value="blue">Blue</option><option value="green">Green</option><option value="amber">Amber</option><option value="purple">Purple</option></select></div>
+          <div className="flex flex-col gap-1.5 sm:col-span-2"><Label htmlFor="entity-company-name">{t("companyName")}</Label><Input id="entity-company-name" name="companyName" required maxLength={300} data-testid="entity-company-name" /></div>
+          <div className="flex flex-col gap-1.5"><Label htmlFor="entity-tax-id">{t("taxId")}</Label><Input id="entity-tax-id" name="taxId" maxLength={200} data-testid="entity-tax-id" /></div>
+          <div className="flex flex-col gap-1.5"><Label htmlFor="entity-phone">{t("phone")}</Label><Input id="entity-phone" name="phone" maxLength={120} /></div>
+          <div className="flex flex-col gap-1.5"><Label htmlFor="entity-email">{t("email")}</Label><Input id="entity-email" name="email" type="email" maxLength={320} /></div>
+          <div className="flex flex-col gap-1.5"><Label htmlFor="entity-website">{t("website")}</Label><Input id="entity-website" name="website" maxLength={500} /></div>
+          <div className="flex flex-col gap-1.5 sm:col-span-2"><Label htmlFor="entity-address">{t("address")}</Label><Textarea id="entity-address" name="addressLines" rows={3} maxLength={2000} data-testid="entity-address" /></div>
           <div className="flex items-center gap-3 sm:col-span-2"><Button type="submit" disabled={pending} data-testid="legal-entity-save">{common("save")}</Button>{error ? <span role="alert" className="text-xs text-danger">{t("entityInvalid")}</span> : null}</div>
         </form>
       </details>

@@ -149,6 +149,12 @@ const legalEntitySchema = z.object({
   shortCode: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{2,12}$/),
   color: z.enum(["red", "blue", "green", "amber", "purple"]),
   documentPrefix: z.string().trim().max(20).default(""),
+  companyName: z.string().trim().max(300).default(""),
+  taxId: z.string().trim().max(200).default(""),
+  addressLines: z.string().max(2000).default(""),
+  phone: z.string().trim().max(120).default(""),
+  email: z.string().trim().max(320).default(""),
+  website: z.string().trim().max(500).default(""),
 });
 
 export async function createLegalEntity(_prev: string | undefined, formData: FormData): Promise<string | undefined> {
@@ -159,7 +165,7 @@ export async function createLegalEntity(_prev: string | undefined, formData: For
     await db.insert(legalEntities).values({
       companyId: admin.companyId,
       ...parsed.data,
-      companyName: parsed.data.name,
+      companyName: parsed.data.companyName || parsed.data.name,
     });
   } catch {
     return "invalid";

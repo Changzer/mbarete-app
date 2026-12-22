@@ -57,12 +57,28 @@ test("two issuers share catalog and follow-up while documents and books stay sep
     await page.locator("#entity-code").fill("BQA");
     await page.locator("#entity-prefix").fill("B-");
     await page.locator("#entity-color").selectOption("blue");
+    await page.getByTestId("entity-company-name").fill(`Second Legal Seller ${stamp}`);
+    await page.getByTestId("entity-tax-id").fill("SECOND-TAX-QA");
+    await page.locator("#entity-phone").fill("+86 100 0000 0000");
+    await page.locator("#entity-email").fill("second-qa@example.com");
+    await page.locator("#entity-website").fill("https://second-qa.example.com");
+    await page.getByTestId("entity-address").fill("Second QA business address\nBuilding 2, Yiwu");
     await page.getByTestId("legal-entity-save").click();
     const secondary = await waitFor(sql, "SELECT id FROM legal_entities WHERE company_id=$1 AND name=$2", [companyId, `Second Issuer ${stamp}`]);
     secondaryId = secondary.id;
+    const createdProfile = (await sql.query("SELECT company_name,tax_id,address_lines,phone,email,website FROM legal_entities WHERE id=$1", [secondaryId])).rows[0];
+    createdProfile.address_lines = createdProfile.address_lines.replaceAll("\r\n", "\n");
+    assert.deepEqual(createdProfile, {
+      company_name: `Second Legal Seller ${stamp}`,
+      tax_id: "SECOND-TAX-QA",
+      address_lines: "Second QA business address\nBuilding 2, Yiwu",
+      phone: "+86 100 0000 0000",
+      email: "second-qa@example.com",
+      website: "https://second-qa.example.com",
+    });
     await page.reload();
     await page.getByTestId(`legal-entity-tab-${secondaryId}`).click();
-    const profileForm = page.locator('form:has(input[name="companyName"])');
+    const profileForm = page.locator(`form:has(input[name="legalEntityId"][value="${secondaryId}"])`);
     await profileForm.locator('input[name="companyName"]').fill(`Second Legal Seller ${stamp}`);
     await profileForm.locator('input[name="taxId"]').fill("SECOND-TAX-QA");
     await profileForm.getByRole("button", { name: "Save", exact: true }).click();
