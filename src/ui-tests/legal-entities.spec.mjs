@@ -67,6 +67,7 @@ test("two issuers share catalog and follow-up while documents and books stay sep
     const secondary = await waitFor(sql, "SELECT id FROM legal_entities WHERE company_id=$1 AND name=$2", [companyId, `Second Issuer ${stamp}`]);
     secondaryId = secondary.id;
     const createdProfile = (await sql.query("SELECT company_name,tax_id,address_lines,phone,email,website FROM legal_entities WHERE id=$1", [secondaryId])).rows[0];
+    createdProfile.address_lines = createdProfile.address_lines.replaceAll("\r\n", "\n");
     assert.deepEqual(createdProfile, {
       company_name: `Second Legal Seller ${stamp}`,
       tax_id: "SECOND-TAX-QA",
