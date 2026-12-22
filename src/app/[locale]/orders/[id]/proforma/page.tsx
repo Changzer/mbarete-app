@@ -51,13 +51,13 @@ export default async function ProformaPage({
   const t = await getTranslations("proforma");
   const orderT = await getTranslations("orders");
 
-  const [view, company, accounts] = await Promise.all([
-    getOrderView(companyId, Number(id), locale as Locale),
-    getCompanyProfile(companyId),
-    getBankAccounts(companyId),
-  ]);
+  const view = await getOrderView(companyId, Number(id), locale as Locale);
   if (!view) notFound();
   const { order, client, rows, targets, totals } = view;
+  const [company, accounts] = await Promise.all([
+    getCompanyProfile(companyId, order.legalEntityId),
+    getBankAccounts(companyId, order.legalEntityId),
+  ]);
   const thumbs = await getOrderLineThumbs(companyId, rows);
 
   // A confirmed or shipped proforma renders the parties as they stood at

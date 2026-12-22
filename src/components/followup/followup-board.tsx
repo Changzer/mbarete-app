@@ -24,7 +24,7 @@ import type {
 import { Avatar, costLabel, dueInfo, DUE_CLASS, formatDay, ProductThumb } from "@/components/followup/followup-ui";
 import { CardPanel } from "@/components/followup/card-panel";
 
-type Filter = "all" | "attention" | "mine" | `user:${number}`;
+type Filter = "all" | "attention" | "mine" | `user:${number}` | `entity:${number}`;
 
 const NO_MOVES = new Map<number, FollowupStage>();
 const noSubscription = () => () => {};
@@ -97,6 +97,7 @@ export function FollowupBoard({
     if (orderFilter && c.orderId !== orderFilter) return false;
     if (f === "all") return true;
     if (f === "attention") return attention(c);
+    if (f.startsWith("entity:")) return c.issuerId === Number(f.slice(7));
     return waitingOn(c, f === "mine" ? currentUserId : Number(f.slice(5)));
   };
   const scoped = all.filter((c) => !orderFilter || c.orderId === orderFilter);
@@ -108,6 +109,8 @@ export function FollowupBoard({
       .filter((u) => u.id !== currentUserId)
       .map((u) => ({ id: `user:${u.id}` as Filter, label: t("filterPerson", { name: u.name }), count: scoped.filter((c) => waitingOn(c, u.id)).length }))
       .filter((f) => f.count > 0),
+    ...[...new Map(all.filter((card) => card.issuerId !== null).map((card) => [card.issuerId, { id: card.issuerId!, name: card.issuerName }])).values()]
+      .map((entity) => ({ id: `entity:${entity.id}` as Filter, label: entity.name, count: scoped.filter((card) => card.issuerId === entity.id).length })),
   ];
 
   // Within a column: problems and overdue first, then the nearest date, then the newest activity.
@@ -393,6 +396,22 @@ function Counts({ card }: { card: FollowupCardView }) {
   );
 }
 
+const ISSUER_COLORS: Record<string, string> = { red: "#b64b3c", blue: "#356aa0", green: "#39775a", amber: "#a56b19", purple: "#76539b" };
+
+function IssuerBadge({ card }: { card: FollowupCardView }) {
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 self-start rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.05em]"
+      style={{ color: ISSUER_COLORS[card.issuerColor] ?? ISSUER_COLORS.blue, borderColor: ISSUER_COLORS[card.issuerColor] ?? ISSUER_COLORS.blue }}
+      title={card.issuerName}
+      data-testid="followup-issuer"
+      data-issuer={card.issuerId ?? ""}
+    >
+      {card.issuerCode}
+    </span>
+  );
+}
+
 const TILE =
   "press focus-ring flex w-full flex-col gap-2 rounded-[12px] border bg-surface p-3 text-left shadow-[0_1px_0_rgba(0,0,0,.04)]";
 
@@ -427,7 +446,9 @@ function SupplierTile({
       data-card={card.id}
       data-kind={card.kind}
       data-stage={card.stage}
+      style={{ borderLeftColor: ISSUER_COLORS[card.issuerColor] ?? ISSUER_COLORS.blue, borderLeftWidth: 4 }}
     >
+      <IssuerBadge card={card} />
       <span className="block min-w-0">
         <span className="block text-[14.5px] font-bold leading-tight text-ink" data-testid="followup-card-supplier">
           {unassigned ? t("noSupplier") : card.supplierName}
@@ -488,7 +509,9 @@ function ShipmentTile({
       className={`${TILE} ${selected ? "border-action-chrome ring-1 ring-action-chrome" : "border-line"}`}
       data-testid="followup-shipment"
       data-card={card.id}
+      style={{ borderLeftColor: ISSUER_COLORS[card.issuerColor] ?? ISSUER_COLORS.blue, borderLeftWidth: 4 }}
     >
+      <IssuerBadge card={card} />
       <span className="block">
         <span className="flex items-center gap-2 font-mono text-[14px] font-semibold text-ink">
           {card.orderNumber}

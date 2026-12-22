@@ -33,6 +33,7 @@ import { nextOrderNumber, getExchangeRates } from "@/lib/queries/orders";
 import { freightQuoteSchema } from "@/lib/shipping-rate-schema";
 import { recordFreightRevision, recalculateStoredFreight } from "@/lib/order-freight";
 import { getOrderFreightHistory } from "@/lib/queries/freight";
+import { getLegalEntities, getLegalEntity, resolveLegalEntityId } from "@/lib/queries/legal-entities";
 import { canTransition, isEditable, isDeletable, statusConfirmation } from "@/lib/order-status";
 import { deleteUpload } from "@/lib/uploads";
 import { followupFilesOfOrder } from "@/lib/followup-server";
@@ -55,6 +56,7 @@ const orderInput = z.object({
   displayCurrency: z.string().trim().min(1).max(8).transform(canonicalCurrencyCode),
   secondaryCurrency: z.string().trim().min(1).max(8).transform(canonicalCurrencyCode),
   commissionPct: z.number().min(0),
+  legalEntityId: z.number().int().positive().optional(),
   notes: z.string().default(""),
   status: z.enum(["draft", "confirmed"]),
   items: z.array(orderItemInput).min(1),
@@ -228,6 +230,9 @@ export async function createOrder(input: unknown): Promise<OrderActionResult> {
     .limit(1)
     .then(one);
   if (!client) return { error: "invalid" };
+  const legalEntityId = await resolveLegalEntityId(user.companyId, data.legalEntityId);
+  if (!legalEntityId) return { error: "invalid" };
+  const issuer = await getLegalEntity(user.companyId, legalEntityId);
 
   // A line below its MOQ is a warning, never a block: small first orders and
   // samples are negotiated below MOQ all the time.
@@ -241,13 +246,13 @@ export async function createOrder(input: unknown): Promise<OrderActionResult> {
   const companyBanks = await db
     .select()
     .from(bankAccounts)
-    .where(eq(bankAccounts.companyId, user.companyId));
+    .where(and(eq(bankAccounts.companyId, user.companyId), eq(bankAccounts.legalEntityId, legalEntityId)));
   const defaultBank = defaultBankAccount(companyBanks);
 
   // Born confirmed — the parties freeze immediately, same as any confirm.
   const partiesSnapshot =
     data.status === "confirmed"
-      ? await buildPartiesSnapshot(user.companyId, data.clientId, defaultBank?.id ?? null)
+      ? await buildPartiesSnapshot(user.companyId, data.clientId, defaultBank?.id ?? null, { legalEntityId })
       : null;
 
   const orderId = await db.transaction(async (tx) => {
@@ -255,8 +260,9 @@ export async function createOrder(input: unknown): Promise<OrderActionResult> {
       .insert(orders)
       .values({
         companyId: user.companyId,
-        orderNumber: nextOrderNumber(),
+        orderNumber: `${issuer?.documentPrefix ?? ""}${nextOrderNumber()}`,
         clientId: data.clientId,
+        legalEntityId,
         status: data.status,
         displayCurrency: data.displayCurrency,
         secondaryCurrency: data.secondaryCurrency,
@@ -329,6 +335,15 @@ export async function updateOrder(
   // orders can still reopen through the builder.
   if (!isEditable(before.status)) return { error: "frozen" };
   if (!canTransition(before.status, data.status)) return { error: "frozen" };
+  const legalEntityId = await resolveLegalEntityId(user.companyId, data.legalEntityId ?? before.legalEntityId);
+  if (!legalEntityId) return { error: "invalid" };
+  const issuerChanged = before.legalEntityId !== null && before.legalEntityId !== legalEntityId;
+  if (issuerChanged && before.status !== "draft") return { error: "issuerLocked" };
+  if (issuerChanged) {
+    const [payment] = await db.select({ id: orderPayments.id }).from(orderPayments).where(eq(orderPayments.orderId, id)).limit(1);
+    const [expense] = await db.select({ id: orderExpenses.id }).from(orderExpenses).where(eq(orderExpenses.orderId, id)).limit(1);
+    if (payment || expense) return { error: "issuerLocked" };
+  }
   const beforeItems = await db
     .select()
     .from(orderItems)
@@ -344,7 +359,7 @@ export async function updateOrder(
     data.status === "draft"
       ? null
       : before.status !== "confirmed" || before.clientId !== data.clientId
-        ? await buildPartiesSnapshot(user.companyId, data.clientId, before.bankAccountId)
+        ? await buildPartiesSnapshot(user.companyId, data.clientId, issuerChanged ? null : before.bankAccountId, { legalEntityId })
         : before.partiesSnapshot;
 
   const liveRates = await getExchangeRates(user.companyId);
@@ -354,6 +369,8 @@ export async function updateOrder(
       .set({
         updatedBy: userId,
         clientId: data.clientId,
+        legalEntityId,
+        bankAccountId: issuerChanged ? null : before.bankAccountId,
         status: data.status,
         displayCurrency: data.displayCurrency,
         secondaryCurrency: data.secondaryCurrency,
@@ -442,6 +459,13 @@ export async function updateOrder(
     }
   }
 
+  if (issuerChanged) {
+    const entities = await getLegalEntities(user.companyId);
+    await logOrderEvent(id, userId, "issuer_changed", {
+      from: entities.find((entity) => entity.id === before.legalEntityId)?.name ?? "—",
+      to: entities.find((entity) => entity.id === legalEntityId)?.name ?? "—",
+    });
+  }
   if (outcome.freightChanged) await logLatestFreight(user.companyId, id, userId);
   revalidatePath("/orders");
   revalidatePath(`/orders/${id}`);
@@ -487,7 +511,7 @@ export async function setOrderStatus(
   // bank, rates and line snapshots even if the live catalog/settings changed.
   const partiesSnapshot =
     status === "confirmed" && !reopening
-      ? await buildPartiesSnapshot(user.companyId, current.clientId, current.bankAccountId)
+      ? await buildPartiesSnapshot(user.companyId, current.clientId, current.bankAccountId, { legalEntityId: current.legalEntityId })
       : status === "draft"
         ? null
         : current.partiesSnapshot;
@@ -599,7 +623,7 @@ export async function setOrderBankAccount(orderId: number, bankAccountId: number
     .where(and(eq(bankAccounts.companyId, user.companyId), eq(bankAccounts.id, bankAccountId)))
     .limit(1)
     .then(one);
-  if (!target || current.bankAccountId === bankAccountId) return;
+  if (!target || (current.legalEntityId !== null && target.legalEntityId !== current.legalEntityId) || current.bankAccountId === bankAccountId) return;
 
   const before = current.bankAccountId
     ? await db

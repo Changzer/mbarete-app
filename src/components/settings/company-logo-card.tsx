@@ -13,7 +13,7 @@ import { Card, CardContent } from "@/components/ui/card";
  * vendor block. No logo = a clean text-only letterhead, never the
  * platform's.
  */
-export function CompanyLogoCard({ logoPath }: { logoPath: string }) {
+export function CompanyLogoCard({ logoPath, legalEntityId }: { logoPath: string; legalEntityId?: number }) {
   const t = useTranslations("company");
   const common = useTranslations("common");
   const fileRef = useRef<HTMLInputElement>(null);
@@ -39,6 +39,7 @@ export function CompanyLogoCard({ logoPath }: { logoPath: string }) {
             </div>
           )}
           <form action={formAction} className="flex flex-wrap items-center gap-2">
+            {legalEntityId ? <input type="hidden" name="legalEntityId" value={legalEntityId} /> : null}
             <input
               ref={fileRef}
               type="file"
@@ -56,7 +57,7 @@ export function CompanyLogoCard({ logoPath }: { logoPath: string }) {
                 variant="outline"
                 size="sm"
                 disabled={isPending}
-                onClick={() => removeCompanyLogo()}
+                onClick={() => removeCompanyLogo(legalEntityId)}
               >
                 {common("delete")}
               </Button>

@@ -45,6 +45,7 @@ function Field({
 const EMPTY: BankAccount = {
   id: 0,
   companyId: 0,
+  legalEntityId: null,
   label: "",
   bankName: "",
   accountName: "",
@@ -64,7 +65,7 @@ const EMPTY: BankAccount = {
  * Every proforma prints exactly one of these; the default is what an order
  * gets until somebody picks otherwise on the order page.
  */
-export function BankAccountsManager({ accounts }: { accounts: BankAccount[] }) {
+export function BankAccountsManager({ accounts, legalEntities }: { accounts: BankAccount[]; legalEntities: { id: number; name: string; shortCode: string }[] }) {
   const t = useTranslations("company");
   const common = useTranslations("common");
   const [editing, setEditing] = useState<BankAccount | null>(null);
@@ -99,6 +100,7 @@ export function BankAccountsManager({ accounts }: { accounts: BankAccount[] }) {
                 <tr key={account.id}>
                   <td className="px-4 py-2 font-medium text-ink">
                     {account.label}
+                    <span className="ml-2 text-[10px] font-semibold uppercase text-faint">{legalEntities.find((entity) => entity.id === account.legalEntityId)?.shortCode ?? "—"}</span>
                     {account.currency ? (
                       <span className="ml-1 text-xs text-faint">
                         {account.currency}
@@ -172,6 +174,12 @@ export function BankAccountsManager({ accounts }: { accounts: BankAccount[] }) {
           {/* Remount when the target changes so defaultValues reset. */}
           <form key={current.id} action={formAction} className="flex flex-col gap-4">
             {current.id ? <input type="hidden" name="id" value={current.id} /> : null}
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="bank-legal-entity">{t("issuingCompany")}</Label>
+              <select id="bank-legal-entity" name="legalEntityId" defaultValue={current.legalEntityId ?? legalEntities[0]?.id} disabled={Boolean(current.id)} className="h-10 rounded-md border border-line bg-surface px-3 text-sm disabled:opacity-70" data-testid="bank-legal-entity">
+                {legalEntities.map((entity) => <option key={entity.id} value={entity.id}>{entity.name}</option>)}
+              </select>
+            </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field
                 name="label"

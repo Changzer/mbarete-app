@@ -12,6 +12,7 @@ import {
   orders,
   products,
   users,
+  legalEntities,
 } from "@/db/schema";
 import { getImageDetailsByProduct } from "@/lib/queries/catalog";
 import { currentProductThumbPath } from "@/lib/queries/current-thumb";
@@ -59,6 +60,10 @@ type CardCommon = {
   id: number;
   orderId: number;
   orderNumber: string;
+  issuerId: number | null;
+  issuerName: string;
+  issuerCode: string;
+  issuerColor: string;
   clientName: string;
   nextStep: string;
   nextDue: string | null;
@@ -262,6 +267,10 @@ function shipmentDocs(
 type OrderRow = {
   id: number;
   orderNumber: string;
+  legalEntityId: number | null;
+  issuerName: string | null;
+  issuerCode: string | null;
+  issuerColor: string | null;
   clientId: number;
   status: string;
   taxRegime: TaxRegime;
@@ -276,6 +285,10 @@ async function loadOrders(companyId: number, where: ReturnType<typeof and>) {
     .select({
       id: orders.id,
       orderNumber: orders.orderNumber,
+      legalEntityId: orders.legalEntityId,
+      issuerName: legalEntities.name,
+      issuerCode: legalEntities.shortCode,
+      issuerColor: legalEntities.color,
       clientId: orders.clientId,
       status: orders.status,
       taxRegime: orders.taxRegime,
@@ -285,6 +298,7 @@ async function loadOrders(companyId: number, where: ReturnType<typeof and>) {
       exportDate: orders.exportDate,
     })
     .from(orders)
+    .leftJoin(legalEntities, and(eq(legalEntities.companyId, orders.companyId), eq(legalEntities.id, orders.legalEntityId)))
     .where(and(eq(orders.companyId, companyId), where));
   return rows;
 }
@@ -308,6 +322,10 @@ function common(card: CardRow, order: OrderRow, client: string, counts: Awaited<
     id: card.id,
     orderId: order.id,
     orderNumber: order.orderNumber,
+    issuerId: order.legalEntityId,
+    issuerName: order.issuerName ?? "—",
+    issuerCode: order.issuerCode ?? "—",
+    issuerColor: order.issuerColor ?? "blue",
     clientName: client,
     nextStep: card.nextStep,
     nextDue: card.nextDue,

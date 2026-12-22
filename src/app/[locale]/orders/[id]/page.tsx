@@ -62,19 +62,21 @@ export default async function OrderDetailPage({
   const proformaT = await getTranslations("proforma");
   const followupT = await getTranslations("followup");
 
-  const [view, userNames, finance, bankAccounts, profile, freightHistory, freightQuotes, { result: requestedResult }] =
+  const [view, userNames, finance, freightHistory, freightQuotes, { result: requestedResult }] =
     await Promise.all([
       getOrderView(companyId, Number(id), locale as Locale),
       getUserNames(companyId),
       getOrderFinanceRows(Number(id)),
-      getBankAccounts(companyId),
-      getCompanyProfile(companyId),
       getOrderFreightHistory(companyId, Number(id)),
       getLatestCompanyFreightQuotes(companyId),
       searchParams,
     ]);
   if (!view) notFound();
   const { order, client, rows, targets, totals, effectiveRates } = view;
+  const [bankAccounts, profile] = await Promise.all([
+    getBankAccounts(companyId, order.legalEntityId),
+    getCompanyProfile(companyId, order.legalEntityId),
+  ]);
   // China's export code per product on the order, for the customs pack's warning.
   const cnCodeByProduct = new Map(
     (await getProducts(companyId)).filter((p) => rows.some((r) => r.productId === p.id)).map((p) => [p.id, p.cnHsCode]),

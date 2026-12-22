@@ -3,11 +3,12 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { db, one } from "@/db";
-import { exchangeRates, companyProfile, bankAccounts, orders } from "@/db/schema";
+import { exchangeRates, companyProfile, bankAccounts, orders, legalEntities } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { requireAdmin } from "@/lib/authz";
 import { saveUploadedImage, deleteUpload } from "@/lib/uploads";
 import { canonicalCurrencyCode } from "@/lib/currency";
+import { getLegalEntity, primaryLegalEntity, resolveLegalEntityId } from "@/lib/queries/legal-entities";
 
 // Company profile, banks and exchange rates feed the proforma and every
 // price calculation — admin ground, in full.
@@ -108,8 +109,21 @@ export async function saveCompanyProfile(
   const parsed = companySchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return "invalid";
   const data = { ...parsed.data, updatedAt: new Date().toISOString() };
+  const requestedEntityId = Number(formData.get("legalEntityId")) || null;
+  const entity = requestedEntityId
+    ? await getLegalEntity(admin.companyId, requestedEntityId)
+    : await primaryLegalEntity(admin.companyId);
+  if (requestedEntityId && !entity) return "invalid";
+  if (entity) {
+    await db.update(legalEntities).set(data).where(eq(legalEntities.id, entity.id));
+    if (!entity.isPrimary) {
+      revalidatePath("/settings");
+      revalidatePath("/orders");
+      return undefined;
+    }
+  }
 
-  // One profile row per company; the proforma reads exactly it.
+  // One legacy profile row per workspace; the primary entity mirrors it.
   const existing = await db
     .select()
     .from(companyProfile)
@@ -130,8 +144,37 @@ export async function saveCompanyProfile(
   return undefined;
 }
 
+const legalEntitySchema = z.object({
+  name: z.string().trim().min(1).max(160),
+  shortCode: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{2,12}$/),
+  color: z.enum(["red", "blue", "green", "amber", "purple"]),
+  documentPrefix: z.string().trim().max(20).default(""),
+});
+
+export async function createLegalEntity(_prev: string | undefined, formData: FormData): Promise<string | undefined> {
+  const admin = await requireSession();
+  const parsed = legalEntitySchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return "invalid";
+  try {
+    await db.insert(legalEntities).values({
+      companyId: admin.companyId,
+      ...parsed.data,
+      companyName: parsed.data.name,
+    });
+  } catch {
+    return "invalid";
+  }
+  revalidatePath("/settings");
+  revalidatePath("/orders");
+  return undefined;
+}
+
 /** Reads the profile row's current logo path, or "" when no row exists yet. */
-async function currentLogoPath(companyId: number): Promise<{ exists: boolean; logoPath: string }> {
+async function currentLogoPath(companyId: number, legalEntityId?: number): Promise<{ exists: boolean; logoPath: string }> {
+  if (legalEntityId) {
+    const entity = await getLegalEntity(companyId, legalEntityId);
+    return { exists: Boolean(entity), logoPath: entity?.logoPath ?? "" };
+  }
   const row = await db
     .select({ logoPath: companyProfile.logoPath })
     .from(companyProfile)
@@ -152,6 +195,9 @@ export async function uploadCompanyLogo(
   formData: FormData,
 ): Promise<string | undefined> {
   const admin = await requireSession();
+  const legalEntityId = Number(formData.get("legalEntityId")) || undefined;
+  const entity = legalEntityId ? await getLegalEntity(admin.companyId, legalEntityId) : undefined;
+  if (legalEntityId && !entity) return "invalid";
   const file = formData.get("logo");
   if (!(file instanceof File) || file.size === 0) return "invalid";
 
@@ -162,14 +208,20 @@ export async function uploadCompanyLogo(
     return "invalid";
   }
 
-  const before = await currentLogoPath(admin.companyId);
-  if (before.exists) {
-    await db
-      .update(companyProfile)
-      .set({ logoPath, updatedAt: new Date().toISOString() })
-      .where(eq(companyProfile.companyId, admin.companyId));
-  } else {
-    await db.insert(companyProfile).values({ companyId: admin.companyId, logoPath });
+  const before = await currentLogoPath(admin.companyId, legalEntityId);
+  const legacyBefore = entity ? await currentLogoPath(admin.companyId) : before;
+  if (entity) {
+    await db.update(legalEntities).set({ logoPath, updatedAt: new Date().toISOString() }).where(eq(legalEntities.id, entity.id));
+  }
+  if (!entity || entity.isPrimary) {
+    if (legacyBefore.exists) {
+      await db
+        .update(companyProfile)
+        .set({ logoPath, updatedAt: new Date().toISOString() })
+        .where(eq(companyProfile.companyId, admin.companyId));
+    } else {
+      await db.insert(companyProfile).values({ companyId: admin.companyId, logoPath });
+    }
   }
   if (before.logoPath) await deleteUpload(before.logoPath);
 
@@ -178,14 +230,21 @@ export async function uploadCompanyLogo(
   return undefined;
 }
 
-export async function removeCompanyLogo(): Promise<void> {
+export async function removeCompanyLogo(legalEntityId?: number): Promise<void> {
   const admin = await requireSession();
-  const before = await currentLogoPath(admin.companyId);
+  const entity = legalEntityId ? await getLegalEntity(admin.companyId, legalEntityId) : undefined;
+  if (legalEntityId && !entity) return;
+  const before = await currentLogoPath(admin.companyId, legalEntityId);
   if (!before.exists || !before.logoPath) return;
-  await db
-    .update(companyProfile)
-    .set({ logoPath: "", updatedAt: new Date().toISOString() })
-    .where(eq(companyProfile.companyId, admin.companyId));
+  if (entity) {
+    await db.update(legalEntities).set({ logoPath: "", updatedAt: new Date().toISOString() }).where(eq(legalEntities.id, entity.id));
+  }
+  if (!entity || entity.isPrimary) {
+    await db
+      .update(companyProfile)
+      .set({ logoPath: "", updatedAt: new Date().toISOString() })
+      .where(eq(companyProfile.companyId, admin.companyId));
+  }
   await deleteUpload(before.logoPath);
   revalidatePath("/settings");
   revalidatePath("/orders");
@@ -198,6 +257,7 @@ export async function removeCompanyLogo(): Promise<void> {
  */
 const bankAccountSchema = z.object({
   id: z.coerce.number().int().positive().optional(),
+  legalEntityId: z.coerce.number().int().positive().optional(),
   label: z.string().trim().min(1).max(80),
   bankName: z.string().trim().max(120).default(""),
   accountName: z.string().trim().max(160).default(""),
@@ -237,6 +297,7 @@ export async function saveBankAccount(
       revalidatePath("/settings");
       return "missing";
     }
+    data.legalEntityId = target.legalEntityId ?? undefined;
     if (target.trackBalance && (data.label !== target.label || data.currency !== target.currency)) {
       return "managed";
     }
@@ -245,12 +306,15 @@ export async function saveBankAccount(
       .set(data)
       .where(and(eq(bankAccounts.companyId, admin.companyId), eq(bankAccounts.id, id)));
   } else {
+    const legalEntityId = await resolveLegalEntityId(admin.companyId, data.legalEntityId);
+    if (!legalEntityId) return "invalid";
+    data.legalEntityId = legalEntityId;
     // Seeded cash placeholders do not take the invoice default away from the
-    // first beneficiary account the admin registers.
+    // first beneficiary account the admin registers for this issuer.
     const existing = await db
       .select({ isDefault: bankAccounts.isDefault })
       .from(bankAccounts)
-      .where(eq(bankAccounts.companyId, admin.companyId));
+      .where(and(eq(bankAccounts.companyId, admin.companyId), eq(bankAccounts.legalEntityId, legalEntityId)));
     await db
       .insert(bankAccounts)
       .values({ ...data, companyId: admin.companyId, isDefault: !existing.some((account) => account.isDefault) });
@@ -275,7 +339,7 @@ export async function setDefaultBankAccount(id: number) {
     await tx
       .update(bankAccounts)
       .set({ isDefault: false })
-      .where(eq(bankAccounts.companyId, admin.companyId));
+      .where(target.legalEntityId ? and(eq(bankAccounts.companyId, admin.companyId), eq(bankAccounts.legalEntityId, target.legalEntityId)) : eq(bankAccounts.companyId, admin.companyId));
     await tx
       .update(bankAccounts)
       .set({ isDefault: true })
@@ -311,7 +375,7 @@ export async function deleteBankAccount(id: number) {
       const [next] = await tx
         .select({ id: bankAccounts.id })
         .from(bankAccounts)
-        .where(eq(bankAccounts.companyId, admin.companyId))
+        .where(target.legalEntityId ? and(eq(bankAccounts.companyId, admin.companyId), eq(bankAccounts.legalEntityId, target.legalEntityId)) : eq(bankAccounts.companyId, admin.companyId))
         .limit(1);
       if (next) {
         await tx

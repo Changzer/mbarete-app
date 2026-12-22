@@ -119,15 +119,15 @@ export async function getOrderExportData(
   orderId: number,
   locale: Locale,
 ): Promise<OrderExportData | null> {
-  const [view, company, accounts, t, orderT] = await Promise.all([
-    getOrderView(companyId, orderId, locale),
-    getCompanyProfile(companyId),
-    getBankAccounts(companyId),
+  const view = await getOrderView(companyId, orderId, locale);
+  if (!view) return null;
+  const { order, client, rows, targets, totals } = view;
+  const [company, accounts, t, orderT] = await Promise.all([
+    getCompanyProfile(companyId, order.legalEntityId),
+    getBankAccounts(companyId, order.legalEntityId),
     getTranslations({ locale, namespace: "proforma" }),
     getTranslations({ locale, namespace: "orders" }),
   ]);
-  if (!view) return null;
-  const { order, client, rows, targets, totals } = view;
   // A draft is still a negotiation: the file is a price quote, not an invoice.
   const isQuote = order.status === "draft";
 

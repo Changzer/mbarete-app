@@ -19,6 +19,7 @@ import {
   PlusCircle,
   Package,
   Ship,
+  Building2,
 } from "lucide-react";
 
 /**
@@ -149,6 +150,8 @@ function describe(kind: string, payload: any, t: T, finT: FinT): string {
         amount: Number(payload.convertedAmount ?? payload.amount).toFixed(2),
         currency: payload.convertedAmount === null ? payload.currency : payload.targetCurrency,
       });
+    case "issuer_changed":
+      return t("issuerChanged", { from: payload.from, to: payload.to });
     default:
       return kind;
   }
@@ -170,6 +173,7 @@ const ICONS: Record<string, typeof History> = {
   dossier: Pencil,
   packing: Package,
   freight_estimated: Ship,
+  issuer_changed: Building2,
 };
 
 /** SQLite's current_timestamp is UTC without a zone marker; pin it before formatting. */

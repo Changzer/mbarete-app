@@ -3,6 +3,7 @@ import { canonicalCurrencyCode } from "@/lib/currency";
 
 export type CashAccountInput = {
   id: number;
+  legalEntityId?: number | null;
   label: string;
   currency: string;
   openingBalance: number;
@@ -23,6 +24,7 @@ export type StatementDocumentInput = {
 
 export type OrderPaymentCashInput = {
   id?: number;
+  legalEntityId?: number | null;
   orderId?: number;
   direction: "in" | "out";
   amount: number;
@@ -45,6 +47,7 @@ export type OrderPaymentCashInput = {
 
 export type OrderExpenseCashInput = {
   id?: number;
+  legalEntityId?: number | null;
   orderId?: number;
   category?: string;
   amount: number;

@@ -344,6 +344,13 @@
       "when": 1797753494864,
       "tag": "0048_order-freight",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797915475035,
+      "tag": "0049_legal-entities",
+      "breakpoints": true
     }
   ]
 }

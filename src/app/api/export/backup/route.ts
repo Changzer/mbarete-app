@@ -37,6 +37,7 @@ const backupLimiter = makeLimiter({ max: 5, windowMs: 60 * 60 * 1000 });
 const TABLES: { name: string; scope: "company_id" | "id"; omit?: string[] }[] = [
   { name: "companies", scope: "id" },
   { name: "company_profile", scope: "company_id" },
+  { name: "legal_entities", scope: "company_id" },
   { name: "bank_accounts", scope: "company_id" },
   { name: "users", scope: "company_id", omit: ["password_hash"] },
   { name: "categories", scope: "company_id" },
