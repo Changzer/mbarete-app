@@ -78,7 +78,7 @@ test("two issuers share catalog and follow-up while documents and books stay sep
     });
     await page.reload();
     await page.getByTestId(`legal-entity-tab-${secondaryId}`).click();
-    const profileForm = page.locator('form:has(input[name="companyName"])');
+    const profileForm = page.locator(`form:has(input[name="legalEntityId"][value="${secondaryId}"])`);
     await profileForm.locator('input[name="companyName"]').fill(`Second Legal Seller ${stamp}`);
     await profileForm.locator('input[name="taxId"]').fill("SECOND-TAX-QA");
     await profileForm.getByRole("button", { name: "Save", exact: true }).click();
