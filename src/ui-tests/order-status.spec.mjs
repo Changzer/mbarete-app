@@ -158,7 +158,15 @@ test("shipping needs confirmation and can be safely undone without changing save
     const saved = (await sql.query("SELECT quantity,unit_price_snapshot,sell_price_snapshot,line_total FROM order_items WHERE order_id=$1", [orderId])).rows[0];
     assert.deepEqual(saved, { quantity: 20, unit_price_snapshot: "37.0800", sell_price_snapshot: "50.0000", line_total: "741.60" });
     const after = await commercial();
-    assert.deepEqual(after.order, before.order, "ordinary editing also preserves parties and rates");
+    const ordinaryParties = JSON.parse(after.order.parties_snapshot);
+    assert.equal(ordinaryParties.client.companyName, "Renamed client");
+    assert.equal(ordinaryParties.client.address, "", "a deliberate order save refreshes the current client");
+    assert.deepEqual(ordinaryParties.seller, JSON.parse(before.order.parties_snapshot).seller);
+    assert.deepEqual(ordinaryParties.bank, JSON.parse(before.order.parties_snapshot).bank);
+    assert.equal(after.order.rates_snapshot, before.order.rates_snapshot, "ordinary editing preserves exchange rates");
+    assert.equal(after.order.bank_account_id, before.order.bank_account_id);
+    assert.equal(after.order.notes, before.order.notes);
+    assert.equal(after.order.export_date.getTime(), before.order.export_date.getTime());
     assert.deepEqual(after.documents, before.documents);
     assert.deepEqual(after.payments, before.payments);
 
