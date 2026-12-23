@@ -28,7 +28,7 @@ import {
   fullCartons,
   deriveLineFigures,
 } from "@/lib/calculations";
-import { buildPartiesSnapshot, parsePartiesSnapshot } from "@/lib/parties-snapshot";
+import { buildPartiesSnapshot, parsePartiesSnapshot, refreshClientSnapshot } from "@/lib/parties-snapshot";
 import { nextOrderNumber, getExchangeRates } from "@/lib/queries/orders";
 import { freightQuoteSchema } from "@/lib/shipping-rate-schema";
 import { recordFreightRevision, recalculateStoredFreight } from "@/lib/order-freight";
@@ -315,7 +315,7 @@ export async function updateOrder(
   // The client must be this company's contact — a form can post any id, and
   // the composite FK would otherwise reject the write with a raw 500.
   const client = await db
-    .select({ id: contacts.id })
+    .select()
     .from(contacts)
     .where(and(eq(contacts.companyId, user.companyId), eq(contacts.id, data.clientId)))
     .limit(1)
@@ -352,15 +352,15 @@ export async function updateOrder(
   // Existing lines keep their snapshots; only new lines read the catalog.
   const { rows } = await buildEditedItemRows(user.companyId, beforeItems, data.items, data.displayCurrency);
 
-  // The parties freeze when an order becomes confirmed, and re-freeze when
-  // a confirmed order deliberately changes client. Landing in draft thaws
-  // it — drafts render live data, re-confirming takes a fresh copy.
+  // The parties freeze at confirmation. A deliberate save of a confirmed order
+  // refreshes the client from its current contact, but never moves the seller,
+  // bank or another order. Drafts render live; re-confirming takes a fresh copy.
   const partiesSnapshot =
     data.status === "draft"
       ? null
       : before.status !== "confirmed" || before.clientId !== data.clientId
         ? await buildPartiesSnapshot(user.companyId, data.clientId, issuerChanged ? null : before.bankAccountId, { legalEntityId })
-        : before.partiesSnapshot;
+        : refreshClientSnapshot(before.partiesSnapshot, client);
 
   const liveRates = await getExchangeRates(user.companyId);
   const outcome = await db.transaction(async (tx) => {
@@ -453,6 +453,11 @@ export async function updateOrder(
       (pid) => skuById.get(pid) ?? `#${pid}`,
       (cid) => clientById.get(cid) ?? `#${cid}`,
     );
+    // An unchanged client preserves the snapshot exactly; a changed one is an
+    // explicit client-detail refresh on this order, not a global contact rewrite.
+    if (before.status === "confirmed" && before.clientId === data.clientId && before.partiesSnapshot !== partiesSnapshot) {
+      changes.push({ code: "client_details" });
+    }
     // An edit that changed nothing is not history worth keeping.
     if (changes.length > 0) {
       await logOrderEvent(id, userId, "edited", { changes });

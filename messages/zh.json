@@ -1176,6 +1176,7 @@
     "changeLineSpecs": "{sku}：{details}",
     "changeLineMoq": "{sku}：MOQ {from} → {to}",
     "changeClient": "客户：{from} → {to}",
+    "changeClientDetails": "已根据联系人记录更新此订单的客户资料。",
     "changeCommission": "佣金：{from}% → {to}%",
     "changeCurrency": "报价货币：{from} → {to}",
     "changeNotes": "备注已更新",

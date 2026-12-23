@@ -16,7 +16,7 @@ test("shipping needs confirmation and can be safely undone without changing save
   const sql = new pg.Client({ connectionString: process.env.DATABASE_ADMIN_URL });
   await sql.connect();
   const browser = await chromium.launch(executablePath ? { executablePath } : {});
-  let orderId, productId, clientId, categoryId, otherCompany, otherClient, otherOrder, otherUser;
+  let orderId, productId, clientId, categoryId, otherCompany, otherClient, otherOrder, otherUser, siblingOrderId;
   const errors = [];
   try {
     const user = (await sql.query("SELECT id,company_id FROM users WHERE email=$1", [EMAIL])).rows[0];
@@ -31,6 +31,7 @@ test("shipping needs confirmation and can be safely undone without changing save
       bank: null,
     });
     orderId = (await sql.query("INSERT INTO orders(company_id,order_number,client_id,status,rates_snapshot,parties_snapshot,notes,export_date,created_by) VALUES ($1,$2,$3,'confirmed',$4,$5,'Original terms','2026-10-01',$6) RETURNING id", [user.company_id, stamp, clientId, '{"USD":1,"CNY":0.14}', parties, user.id])).rows[0].id;
+    siblingOrderId = (await sql.query("INSERT INTO orders(company_id,order_number,client_id,status,rates_snapshot,parties_snapshot,created_by) VALUES ($1,$2,$3,'confirmed',$4,$5,$6) RETURNING id", [user.company_id, `${stamp}-sibling`, clientId, '{"USD":1,"CNY":0.14}', parties, user.id])).rows[0].id;
     await sql.query("INSERT INTO order_items(company_id,order_id,product_id,quantity,unit_price_snapshot,sell_price_snapshot,currency_snapshot,moq_snapshot,line_total,line_cbm,line_weight_kg,cartons_snapshot,sku_snapshot,name_en_snapshot,qty_per_box_snapshot,carton_cbm_snapshot,carton_weight_snapshot,sell_currency_snapshot) VALUES ($1,$2,$3,10,37.08,50,'USD',10,370.80,0.01,1,1,$4,$4,10,0.01,1,'USD')", [user.company_id, orderId, productId, stamp]);
     await sql.query("INSERT INTO order_documents(company_id,order_id,kind,path,original_name,uploaded_by) VALUES ($1,$2,'packing_list','/uploads/status-qa.pdf','packing-list.pdf',$3)", [user.company_id, orderId, user.id]);
     await sql.query("INSERT INTO order_payments(company_id,order_id,direction,amount,currency,paid_on,created_by) VALUES ($1,$2,'in',100,'USD','2026-10-01',$3)", [user.company_id, orderId, user.id]);
@@ -160,6 +161,36 @@ test("shipping needs confirmation and can be safely undone without changing save
     assert.deepEqual(after.order, before.order, "ordinary editing also preserves parties and rates");
     assert.deepEqual(after.documents, before.documents);
     assert.deepEqual(after.payments, before.payments);
+
+    await other.goto(`${url}/edit`);
+    await other.getByRole("button", { name: "Edit", exact: true }).click();
+    const contactDialog = other.getByRole("dialog");
+    await contactDialog.locator('input[name="companyName"]').fill("Renamed client Ltd.");
+    await contactDialog.locator("#boothLocation").fill("Updated client address");
+    await contactDialog.getByRole("button", { name: "Save", exact: true }).click();
+    await contactDialog.waitFor({ state: "hidden" });
+    await other.getByTestId("save-changes").click();
+    await other.waitForURL(url);
+    const refreshed = await commercial();
+    const oldParties = JSON.parse(before.order.parties_snapshot);
+    const newParties = JSON.parse(refreshed.order.parties_snapshot);
+    assert.equal(newParties.client.companyName, "Renamed client Ltd.");
+    assert.equal(newParties.client.address, "Updated client address");
+    assert.deepEqual(newParties.seller, oldParties.seller, "client refresh does not rewrite the seller");
+    assert.deepEqual(newParties.bank, oldParties.bank, "client refresh does not rewrite the bank");
+    assert.equal(refreshed.order.rates_snapshot, before.order.rates_snapshot);
+    assert.equal(refreshed.order.bank_account_id, before.order.bank_account_id);
+    assert.equal((await sql.query("SELECT parties_snapshot FROM orders WHERE id=$1", [siblingOrderId])).rows[0].parties_snapshot, before.order.parties_snapshot, "another order for the same client is untouched");
+    assert.deepEqual(refreshed.documents, before.documents);
+    assert.deepEqual(refreshed.payments, before.payments);
+    const editEvent = (await sql.query("SELECT payload FROM order_events WHERE order_id=$1 AND kind='edited' ORDER BY id DESC LIMIT 1", [orderId])).rows[0];
+    assert.ok(JSON.parse(editEvent.payload).changes.some((change) => change.code === "client_details"));
+    await other.goto(`${url}/proforma`);
+    assert.equal(await other.getByTestId("client-name").innerText(), "Renamed client Ltd.");
+    const exportResponse = await context.request.get(`${BASE}/api/orders/${orderId}/export?format=pdf&doc=proforma&locale=en`);
+    assert.equal(exportResponse.status(), 200);
+    assert.equal(exportResponse.headers()["content-type"], "application/pdf");
+    await other.goto(url);
     await other.getByTestId("mark-shipped").click();
     await other.getByTestId("confirm-order-status").click();
     await other.getByTestId("order-status-dialog").waitFor({ state: "hidden" });
@@ -174,6 +205,7 @@ test("shipping needs confirmation and can be safely undone without changing save
     if (clientId) await sql.query("DELETE FROM contacts WHERE id=$1", [clientId]);
     if (categoryId) await sql.query("DELETE FROM categories WHERE id=$1", [categoryId]);
     if (otherOrder) await sql.query("DELETE FROM orders WHERE id=$1", [otherOrder]);
+    if (siblingOrderId) await sql.query("DELETE FROM orders WHERE id=$1", [siblingOrderId]);
     if (otherClient) await sql.query("DELETE FROM contacts WHERE id=$1", [otherClient]);
     if (otherUser) await sql.query("DELETE FROM users WHERE id=$1", [otherUser]);
     if (otherCompany) await sql.query("DELETE FROM companies WHERE id=$1", [otherCompany]);

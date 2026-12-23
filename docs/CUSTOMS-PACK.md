@@ -84,7 +84,8 @@ orders, logged.
 - **Company profile:** company name (split on "|" into the Chinese name for the
   declaration and the English name for the contract and invoice), address,
   phone, incoterms (成交方式), payment terms. Confirmed orders use the parties
-  frozen at confirmation, like every other document.
+  frozen at confirmation. Saving a confirmed edit refreshes a changed client on
+  that order only; its seller, bank and other orders stay untouched.
 - **Fixed defaults:** 水路运输, 一般征税, 纸箱, 照章征税, N/M when there are no
   marks. Trade mode comes from the order's customs regime, not a fixed default.
 
