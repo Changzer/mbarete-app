@@ -198,17 +198,20 @@ test("shipping needs confirmation and can be safely undone without changing save
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
-    await sql.query("DROP TRIGGER IF EXISTS order_status_qa_reject ON order_events");
-    await sql.query("DROP FUNCTION IF EXISTS order_status_qa_reject()");
-    if (orderId) await sql.query("DELETE FROM orders WHERE id=$1", [orderId]);
-    if (productId) await sql.query("DELETE FROM products WHERE id=$1", [productId]);
-    if (clientId) await sql.query("DELETE FROM contacts WHERE id=$1", [clientId]);
-    if (categoryId) await sql.query("DELETE FROM categories WHERE id=$1", [categoryId]);
-    if (otherOrder) await sql.query("DELETE FROM orders WHERE id=$1", [otherOrder]);
-    if (siblingOrderId) await sql.query("DELETE FROM orders WHERE id=$1", [siblingOrderId]);
-    if (otherClient) await sql.query("DELETE FROM contacts WHERE id=$1", [otherClient]);
-    if (otherUser) await sql.query("DELETE FROM users WHERE id=$1", [otherUser]);
-    if (otherCompany) await sql.query("DELETE FROM companies WHERE id=$1", [otherCompany]);
-    await sql.end();
+    try {
+      await sql.query("DROP TRIGGER IF EXISTS order_status_qa_reject ON order_events");
+      await sql.query("DROP FUNCTION IF EXISTS order_status_qa_reject()");
+      if (orderId) await sql.query("DELETE FROM orders WHERE id=$1", [orderId]);
+      if (siblingOrderId) await sql.query("DELETE FROM orders WHERE id=$1", [siblingOrderId]);
+      if (productId) await sql.query("DELETE FROM products WHERE id=$1", [productId]);
+      if (clientId) await sql.query("DELETE FROM contacts WHERE id=$1", [clientId]);
+      if (categoryId) await sql.query("DELETE FROM categories WHERE id=$1", [categoryId]);
+      if (otherOrder) await sql.query("DELETE FROM orders WHERE id=$1", [otherOrder]);
+      if (otherClient) await sql.query("DELETE FROM contacts WHERE id=$1", [otherClient]);
+      if (otherUser) await sql.query("DELETE FROM users WHERE id=$1", [otherUser]);
+      if (otherCompany) await sql.query("DELETE FROM companies WHERE id=$1", [otherCompany]);
+    } finally {
+      await sql.end();
+    }
   }
 });
