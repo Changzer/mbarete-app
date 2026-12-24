@@ -1176,6 +1176,7 @@
     "changeLineSpecs": "{sku}: {details}",
     "changeLineMoq": "{sku}: MOQ {from} → {to}",
     "changeClient": "Client: {from} → {to}",
+    "changeClientDetails": "Refreshed the client details on this order from its contact record.",
     "changeCommission": "Commission: {from}% → {to}%",
     "changeCurrency": "Quote currency: {from} → {to}",
     "changeNotes": "Notes updated",

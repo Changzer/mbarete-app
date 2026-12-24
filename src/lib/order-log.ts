@@ -45,6 +45,7 @@ export type PackingChange = {
 /** One field-level difference inside an "edited" event. */
 export type OrderChange =
   | { code: "client"; from: string; to: string }
+  | { code: "client_details" }
   | { code: "commission"; from: number; to: number }
   | { code: "currency"; from: string; to: string }
   | { code: "notes" }

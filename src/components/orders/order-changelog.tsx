@@ -35,6 +35,8 @@ function describeChange(change: OrderChange, t: T): string {
   switch (change.code) {
     case "client":
       return t("changeClient", { from: change.from, to: change.to });
+    case "client_details":
+      return t("changeClientDetails");
     case "commission":
       return t("changeCommission", { from: change.from, to: change.to });
     case "currency":
