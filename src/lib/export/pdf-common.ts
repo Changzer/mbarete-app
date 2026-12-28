@@ -44,6 +44,32 @@ export function openPdf(orientation: "portrait" | "landscape") {
   return { doc, done };
 }
 
+export type PdfTableCell = {
+  text: string;
+  col: { w: number; align: "left" | "right" };
+};
+
+export function measureTableRow(
+  doc: PDFKit.PDFDocument,
+  cells: PdfTableCell[],
+  options: { photoSize?: number; detail?: { text: string; width: number } } = {},
+): number {
+  doc.font("regular").fontSize(8.5);
+  let height = options.photoSize ? options.photoSize + 3 : 0;
+  for (const cell of cells) {
+    const textHeight = doc.heightOfString(cell.text, {
+      width: cell.col.w - 4,
+      align: cell.col.align,
+    });
+    height = Math.max(height, textHeight + 3);
+  }
+  if (options.detail?.text) {
+    doc.fontSize(7.5);
+    height += 1 + doc.heightOfString(options.detail.text, { width: options.detail.width });
+  }
+  return height + 5;
+}
+
 export function hrule(doc: PDFKit.PDFDocument, page: Page, y: number, color = LINE, width = 0.7) {
   doc.moveTo(MARGIN, y).lineTo(page.width - MARGIN, y).lineWidth(width).strokeColor(color).stroke();
 }

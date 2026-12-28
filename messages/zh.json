@@ -817,7 +817,8 @@
     "bankAccountNumber": "账号",
     "bankSwift": "SWIFT",
     "equivalent": "折合",
-    "validityNote": "价格自开具之日起 {days} 天内有效。"
+    "validityNote": "价格自开具之日起 {days} 天内有效。",
+    "partialMeasurements": "部分商品缺少箱规，相关体积/重量合计为部分数值。"
   },
   "finance": {
     "documents": "单据",

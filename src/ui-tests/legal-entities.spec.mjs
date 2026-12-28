@@ -4,6 +4,7 @@ import test from "node:test";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
+import ExcelJS from "exceljs";
 import pg from "pg";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3000";
@@ -139,6 +140,16 @@ test("two issuers share catalog and follow-up while documents and books stay sep
     const secondaryReceivables = await page.getByTestId("receivables").innerText();
     assert.ok(secondaryReceivables.includes("B-ORD-"));
     assert.ok(!secondaryReceivables.includes((await sql.query("SELECT order_number FROM orders WHERE id=$1", [primaryOrderId])).rows[0].order_number));
+
+    const legacySeller = `Legacy Second Seller ${stamp}`;
+    await sql.query("UPDATE legal_entities SET company_name=$1 WHERE id=$2", [legacySeller, secondaryId]);
+    await sql.query("UPDATE orders SET parties_snapshot=NULL,customs_regime='0110' WHERE id=$1", [secondaryOrderId]);
+    const customsResponse = await context.request.get(`${BASE}/api/orders/${secondaryOrderId}/export?format=xlsx&doc=customs&locale=en`);
+    assert.equal(customsResponse.status(), 200);
+    const customs = new ExcelJS.Workbook();
+    await customs.xlsx.load(await customsResponse.body());
+    assert.equal(customs.getWorksheet("inv").getCell("A2").value, legacySeller.toUpperCase(), "legacy orders use the selected issuer on customs documents");
+    assert.ok(!customs.getWorksheet("inv").getCell("A2").value.includes("PRIMARY SELLER"), "the primary issuer never leaks into the secondary customs pack");
     await context.close();
   } finally {
     for (const id of orderIds) {

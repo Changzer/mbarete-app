@@ -24,6 +24,12 @@ const THIN = { style: "thin" as const };
 const BOX = { top: THIN, left: THIN, bottom: THIN, right: THIN };
 const MONEY = "#,##0.00##";
 const MEASURE = "#,##0.00#";
+const PARTIAL_MEASURE = '"≥ "#,##0.00#';
+const PARTIAL_WARNING = "部分产品缺少箱规，毛重/体积合计为部分数值。 Some products are unmeasured; affected weight/CBM totals are partial.";
+
+function totalMeasureStyle(partial: boolean, bold = false): Style {
+  return { bold, border: true, align: "right", numFmt: partial ? PARTIAL_MEASURE : MEASURE };
+}
 
 function put(ws: ExcelJS.Worksheet, ref: string, value: ExcelJS.CellValue, style: Style = {}) {
   const cell = ws.getCell(ref);
@@ -118,10 +124,13 @@ function summarySheet(wb: ExcelJS.Workbook, pack: CustomsPack) {
   put(ws, `D${r}`, pack.totals.unit ? pack.lines[0].unitEn : "", { bold: true, border: true, align: "center" });
   put(ws, `F${r}`, pack.totals.amount, { bold: true, border: true, align: "right", numFmt: MONEY });
   put(ws, `H${r}`, pack.totals.cartons, { bold: true, border: true, align: "right" });
-  put(ws, `I${r}`, pack.totals.grossKg, { bold: true, border: true, align: "right", numFmt: MEASURE });
-  put(ws, `J${r}`, pack.totals.netKg, { bold: true, border: true, align: "right", numFmt: MEASURE });
-  put(ws, `K${r}`, pack.totals.cbm, { bold: true, border: true, align: "right", numFmt: MEASURE });
+  put(ws, `I${r}`, pack.totals.grossKg || "", totalMeasureStyle(pack.partialMeasurements.weight, true));
+  put(ws, `J${r}`, pack.totals.netKg || "", totalMeasureStyle(pack.partialMeasurements.weight, true));
+  put(ws, `K${r}`, pack.totals.cbm || "", totalMeasureStyle(pack.partialMeasurements.volume, true));
   for (const c of ["B", "E", "G", "L"]) put(ws, `${c}${r}`, "", { border: true });
+  if (pack.partialMeasurements.volume || pack.partialMeasurements.weight || pack.missing.logistics > 0) {
+    band(ws, `A${r + 2}:L${r + 2}`, PARTIAL_WARNING, { wrap: true, size: 9 });
+  }
 }
 
 function invoiceSheet(wb: ExcelJS.Workbook, pack: CustomsPack) {
@@ -215,12 +224,15 @@ function packingSheet(wb: ExcelJS.Workbook, pack: CustomsPack) {
   put(ws, `D${r}`, pack.totals.unit ? pack.lines[0].unitEn : "", { bold: true });
   put(ws, `E${r}`, pack.totals.cartons, { bold: true, align: "right" });
   put(ws, `F${r}`, "CTN", { bold: true });
-  put(ws, `G${r}`, pack.totals.grossKg, { bold: true, align: "right", numFmt: MEASURE });
+  put(ws, `G${r}`, pack.totals.grossKg || "", { bold: true, align: "right", numFmt: pack.partialMeasurements.weight ? PARTIAL_MEASURE : MEASURE });
   put(ws, `H${r}`, "KGS", { bold: true });
-  put(ws, `I${r}`, pack.totals.netKg, { bold: true, align: "right", numFmt: MEASURE });
+  put(ws, `I${r}`, pack.totals.netKg || "", { bold: true, align: "right", numFmt: pack.partialMeasurements.weight ? PARTIAL_MEASURE : MEASURE });
   put(ws, `J${r}`, "KGS", { bold: true });
-  put(ws, `K${r}`, pack.totals.cbm, { bold: true, align: "right", numFmt: MEASURE });
+  put(ws, `K${r}`, pack.totals.cbm || "", { bold: true, align: "right", numFmt: pack.partialMeasurements.volume ? PARTIAL_MEASURE : MEASURE });
   put(ws, `L${r}`, "CBM", { bold: true });
+  if (pack.partialMeasurements.volume || pack.partialMeasurements.weight || pack.missing.logistics > 0) {
+    band(ws, `A${r + 2}:L${r + 2}`, PARTIAL_WARNING, { wrap: true, size: 9 });
+  }
 }
 
 function contractSheet(wb: ExcelJS.Workbook, pack: CustomsPack) {
@@ -336,10 +348,12 @@ function declarationSheet(wb: ExcelJS.Workbook, pack: CustomsPack) {
     ["A15:E15", pack.docNo],
     ["F15:H15", pack.totals.cartons],
     ["I15:K15", "纸箱"],
-    ["L15:N15", pack.totals.grossKg],
-    ["O15:R15", pack.totals.netKg],
+    ["L15:N15", pack.totals.grossKg || ""],
+    ["O15:R15", pack.totals.netKg || ""],
   ];
   for (const [range, value] of valueRow15) band(ws, range, value, { border: true, align: typeof value === "number" ? "right" : undefined });
+  ws.getCell("L15").numFmt = pack.partialMeasurements.weight ? PARTIAL_MEASURE : MEASURE;
+  ws.getCell("O15").numFmt = pack.partialMeasurements.weight ? PARTIAL_MEASURE : MEASURE;
   band(ws, "A16:E16", "集装箱号", { border: true, bold: true, size: 9 });
   band(ws, "F16:N16", "随附单据", { border: true, bold: true, size: 9 });
   band(ws, "O16:R16", "生产厂家", { border: true, bold: true, size: 9 });

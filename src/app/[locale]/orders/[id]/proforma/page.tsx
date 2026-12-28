@@ -10,6 +10,7 @@ import {
 import type { Locale } from "@/i18n/routing";
 import { formatCbm, formatWeightKg } from "@/lib/calculations";
 import { parsePartiesSnapshot, usesFrozenParties } from "@/lib/parties-snapshot";
+import { formatShipmentTotal, summarizeShipmentLines } from "@/lib/export/shipment-totals";
 import { PrintButton } from "@/components/orders/print-button";
 import { OrderExportButtons } from "@/components/orders/order-export-buttons";
 import { FreshOnRestore } from "@/components/fresh-on-restore";
@@ -59,6 +60,7 @@ export default async function ProformaPage({
     getBankAccounts(companyId, order.legalEntityId),
   ]);
   const thumbs = await getOrderLineThumbs(companyId, rows);
+  const shipment = summarizeShipmentLines(rows);
 
   // A confirmed or shipped proforma renders the parties as they stood at
   // confirmation — editing a contact, the company profile or a bank account
@@ -235,10 +237,11 @@ export default async function ProformaPage({
             <div className="text-sub">
               <Row label={t("incoterms")} value={seller.incoterms} />
               <Row label={t("currency")} value={quote} />
-              <Row label={t("totalCartons")} value={String(totals.totalCartons)} />
-              <Row label={t("totalCbm")} value={`${formatCbm(totals.totalCbm)} m³`} />
-              <Row label={t("totalWeight")} value={`${formatWeightKg(totals.totalWeightKg)} kg`} />
+              <Row label={t("totalCartons")} value={String(shipment.totalCartons)} />
+              <Row label={t("totalCbm")} value={`${formatShipmentTotal(shipment.totalCbm, formatCbm(shipment.totalCbm), shipment.volumePartial)} m³`} />
+              <Row label={t("totalWeight")} value={`${formatShipmentTotal(shipment.totalWeightKg, formatWeightKg(shipment.totalWeightKg), shipment.weightPartial)} kg`} />
             </div>
+            {shipment.measurementsPartial ? <p className="mt-2 text-[10px] text-amber-700">{t("partialMeasurements")}</p> : null}
             <Lines text={seller.paymentTerms} className="mt-2 text-sub" />
           </div>
         </div>

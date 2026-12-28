@@ -24,6 +24,18 @@ test("the shared resolver replaces an old crop and preserves a deliberately fres
     await utimes(path.join(root, "c1", "thumb.jpg"), new Date("2026-12-02T11:00:00Z"), new Date("2026-12-02T11:00:00Z"));
     assert.equal(await currentProductThumbPath(product, images), thumb, "a newer deliberate crop is preserved");
     assert.equal(await currentProductThumbPath(undefined, images), current, "a deleted product falls back to the first catalog photo");
+
+    const missing = "/uploads/c1/missing.jpg";
+    const available = "/uploads/c1/available.jpg";
+    await writeFile(path.join(root, "c1", "available.jpg"), "available");
+    const candidates = [
+      { path: missing, createdAt: "2026-12-03 10:00:00" },
+      { path: available, createdAt: "2026-12-02 10:00:00" },
+    ];
+    assert.equal(await currentProductThumbPath(undefined, candidates), available, "a deleted product skips a missing first catalog file");
+    assert.equal(await currentProductThumbPath({ thumbPath: null, createdAt: product.createdAt }, candidates), available, "an uncropped product skips a missing first catalog file");
+    await utimes(path.join(root, "c1", "thumb.jpg"), new Date("2026-12-04T10:00:00Z"), new Date("2026-12-04T10:00:00Z"));
+    assert.equal(await currentProductThumbPath(product, candidates), thumb, "a missing catalog file does not invalidate a deliberately fresh crop");
   } finally {
     if (previous === undefined) delete process.env.UPLOADS_DIR;
     else process.env.UPLOADS_DIR = previous;
