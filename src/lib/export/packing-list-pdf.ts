@@ -1,5 +1,5 @@
 import type { OrderExportData } from "./order-export";
-import { BRAND, INK, LINE, MARGIN, SUB, drawLetterhead, hrule, openPdf, pageFor } from "./pdf-common";
+import { BRAND, INK, LINE, MARGIN, SUB, drawLetterhead, hrule, measureTableRow, openPdf, pageFor } from "./pdf-common";
 
 /**
  * The packing list as a landscape A4 PDF — the same document as the
@@ -79,13 +79,7 @@ export async function buildPackingListPdf(data: OrderExportData): Promise<Buffer
   };
 
   tableHeader();
-  let totalCartons = 0;
-  let totalCbm = 0;
-  let totalKg = 0;
   for (const line of data.lines) {
-    ensure(line.thumb ? PHOTO + 12 : 28);
-    if (doc.y === MARGIN) tableHeader();
-    const y = doc.y;
     const cells: { text: string; col: (typeof cols)[number]; sub?: boolean }[] = [
       { text: line.name, col: cols[1] },
       { text: line.sku, col: cols[2], sub: true },
@@ -97,6 +91,15 @@ export async function buildPackingListPdf(data: OrderExportData): Promise<Buffer
       { text: formatPackingListKg(line.cartonWeightKg), col: cols[8] },
       { text: formatPackingListKg(line.lineWeightKg), col: cols[9] },
     ];
+    const rowHeight = measureTableRow(doc, cells, {
+      photoSize: line.thumb ? PHOTO : 0,
+      detail: line.supplierCode ? { text: line.supplierCode, width: cols[1].w - 4 } : undefined,
+    });
+    if (doc.y + rowHeight > PAGE.height - MARGIN) {
+      doc.addPage();
+      tableHeader();
+    }
+    const y = doc.y;
     let rowBottom = y;
     doc.fontSize(8.5).font("regular");
     for (const cell of cells) {
@@ -111,15 +114,12 @@ export async function buildPackingListPdf(data: OrderExportData): Promise<Buffer
     }
     if (line.thumb) {
       try {
-        doc.image(line.thumb, cols[0].x + 1, y + 3, { fit: [PHOTO, PHOTO] });
+        doc.image(line.thumb.data, cols[0].x + 1, y + 3, { fit: [PHOTO, PHOTO] });
         rowBottom = Math.max(rowBottom, y + 3 + PHOTO);
       } catch {
         // a corrupt image never blocks the document
       }
     }
-    totalCartons += line.cartons ?? 0;
-    totalCbm += line.lineCbm;
-    totalKg += line.lineWeightKg;
     doc.y = rowBottom + 3;
     hr(doc.y, LINE, 0.4);
     doc.y += 2;
@@ -131,11 +131,19 @@ export async function buildPackingListPdf(data: OrderExportData): Promise<Buffer
   const y = doc.y;
   doc.font("bold").fontSize(9).fillColor(INK);
   doc.text(data.labels.totalCartons, cols[1].x + 2, y + 3, { width: cols[1].w - 4, align: "right" });
-  doc.text(String(totalCartons), cols[5].x + 2, y + 3, { width: cols[5].w - 4, align: "right" });
-  doc.text(fig(totalCbm), cols[7].x + 2, y + 3, { width: cols[7].w - 4, align: "right" });
-  doc.text(formatPackingListKg(totalKg), cols[9].x + 2, y + 3, { width: cols[9].w - 4, align: "right" });
+  doc.text(String(data.shipment.totalCartons), cols[5].x + 2, y + 3, { width: cols[5].w - 4, align: "right" });
+  const cbm = data.shipment.totalCbm > 0 ? `${data.shipment.volumePartial ? "≥ " : ""}${fig(data.shipment.totalCbm)}` : "—";
+  const kg = data.shipment.totalWeightKg > 0 ? `${data.shipment.weightPartial ? "≥ " : ""}${formatPackingListKg(data.shipment.totalWeightKg)}` : "—";
+  doc.text(cbm, cols[7].x + 2, y + 3, { width: cols[7].w - 4, align: "right" });
+  doc.text(kg, cols[9].x + 2, y + 3, { width: cols[9].w - 4, align: "right" });
   doc.y = y + 18;
   doc.moveTo(MARGIN, y).lineTo(right, y).lineWidth(0.7).strokeColor(INK).stroke();
+
+  if (data.shipment.measurementsPartial) {
+    ensure(24);
+    doc.y += 8;
+    doc.font("regular").fontSize(7.5).fillColor(SUB).text(data.labels.partialMeasurements, MARGIN, doc.y, { width: INNER });
+  }
 
   if (data.footerNote.length > 0) {
     ensure(40);

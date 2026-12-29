@@ -136,3 +136,33 @@ test("1039 uses market-procurement labels and transaction metadata without hard-
     assert.ok(!text(sheet).includes("一般贸易"), `${sheet.name} must not retain general-trade mode`);
   }
 });
+
+test("customs measurement totals are numeric lower bounds with a bilingual warning", async () => {
+  const partial = buildCustomsPack({
+    ...packInput,
+    lines: [packInput.lines[0], { ...packInput.lines[0], grossKg: 0, cbm: 0 }],
+  });
+  assert.deepEqual(partial.partialMeasurements, { volume: true, weight: true });
+  const wb = await load(partial);
+  const summary = wb.getWorksheet("出货清单")!;
+  assert.equal(summary.getCell("I15").value, 10686.5);
+  assert.equal(summary.getCell("I15").numFmt, '"≥ "#,##0.00#');
+  assert.equal(summary.getCell("K15").value, 50.77);
+  assert.equal(summary.getCell("K15").numFmt, '"≥ "#,##0.00#');
+  assert.ok(String(summary.getCell("A17").value).includes("Some products are unmeasured"));
+  assert.equal(wb.getWorksheet("pck")!.getCell("G20").numFmt, '"≥ "#,##0.00#');
+  assert.equal(wb.getWorksheet("报关单")!.getCell("L15").numFmt, '"≥ "#,##0.00#');
+});
+
+test("wholly unmeasured customs totals stay blank instead of printing zero", async () => {
+  const unmeasured = buildCustomsPack({
+    ...packInput,
+    lines: [{ ...packInput.lines[0], grossKg: 0, cbm: 0 }],
+  });
+  assert.deepEqual(unmeasured.partialMeasurements, { volume: false, weight: false });
+  const wb = await load(unmeasured);
+  assert.equal(wb.getWorksheet("出货清单")!.getCell("I14").value, null);
+  assert.equal(wb.getWorksheet("出货清单")!.getCell("K14").value, null);
+  assert.equal(wb.getWorksheet("报关单")!.getCell("L15").value, null);
+  assert.ok(String(wb.getWorksheet("出货清单")!.getCell("A16").value).includes("部分产品缺少箱规"));
+});

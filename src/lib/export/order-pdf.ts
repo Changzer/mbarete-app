@@ -1,5 +1,5 @@
 import type { OrderExportData } from "./order-export";
-import { BRAND, INK, LINE, MARGIN, SUB, drawLetterhead, hrule, openPdf, pageFor } from "./pdf-common";
+import { BRAND, INK, LINE, MARGIN, SUB, drawLetterhead, hrule, measureTableRow, openPdf, pageFor } from "./pdf-common";
 
 /**
  * The order as a downloadable A4 PDF — the proforma (or the price quote
@@ -102,9 +102,6 @@ export async function buildOrderPdf(data: OrderExportData): Promise<Buffer> {
 
   tableHeader();
   for (const line of data.lines) {
-    ensure(line.thumb ? PHOTO + 12 : 28);
-    if (doc.y === MARGIN) tableHeader(); // repeated header on a fresh page
-    const y = doc.y;
     const cells: { text: string; col: (typeof cols)[number]; sub?: boolean }[] = [
       { text: line.name, col: cols[1] },
       { text: line.sku, col: cols[2], sub: true },
@@ -113,6 +110,15 @@ export async function buildOrderPdf(data: OrderExportData): Promise<Buffer> {
       { text: `${money(line.unitPrice)} ${line.currency}`, col: cols[5] },
       { text: `${money(line.amount)} ${line.currency}`, col: cols[6] },
     ];
+    const rowHeight = measureTableRow(doc, cells, {
+      photoSize: line.thumb ? PHOTO : 0,
+      detail: line.supplierCode ? { text: line.supplierCode, width: cols[1].w - 4 } : undefined,
+    });
+    if (doc.y + rowHeight > A4.height - MARGIN) {
+      doc.addPage();
+      tableHeader();
+    }
+    const y = doc.y;
     let rowBottom = y;
     doc.fontSize(8.5).font("regular");
     for (const cell of cells) {
@@ -129,7 +135,7 @@ export async function buildOrderPdf(data: OrderExportData): Promise<Buffer> {
     }
     if (line.thumb) {
       try {
-        doc.image(line.thumb, cols[0].x + 1, y + 3, { fit: [PHOTO, PHOTO] });
+        doc.image(line.thumb.data, cols[0].x + 1, y + 3, { fit: [PHOTO, PHOTO] });
         rowBottom = Math.max(rowBottom, y + 3 + PHOTO);
       } catch {
         // a corrupt image never blocks the document

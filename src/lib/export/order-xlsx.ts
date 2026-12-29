@@ -5,6 +5,11 @@ const BRAND = "FFC2410C"; // brand-600, ARGB
 // Secondary text stays dark enough to read as black when printed.
 const SUB = "FF3D3D3D";
 
+export function fitExportImage(image: { width: number; height: number }, maxSize = 42) {
+  const scale = Math.min(maxSize / image.width, maxSize / image.height);
+  return { width: image.width * scale, height: image.height * scale };
+}
+
 /**
  * The order as a packing list — the spreadsheet the forwarder and the
  * warehouse work from: company header, one line per product with its
@@ -125,9 +130,6 @@ export async function buildOrderXlsx(data: OrderExportData): Promise<Buffer> {
   // Volume to the litre, weight to the gram: what the figures are recorded in.
   const cbm = "0.000";
   const kg = "0.000";
-  let totalCartons = 0;
-  let totalCbm = 0;
-  let totalKg = 0;
   for (const line of data.lines) {
     // The name cell carries the supplier's own style number on a second line,
     // so the factory can match the row to their catalog at a glance.
@@ -146,16 +148,13 @@ export async function buildOrderXlsx(data: OrderExportData): Promise<Buffer> {
     set(r, 8, line.lineCbm > 0 ? line.lineCbm : "—", { align: "right", numFmt: cbm });
     set(r, 9, line.cartonWeightKg > 0 ? line.cartonWeightKg : "—", { align: "right", numFmt: kg });
     set(r, 10, line.lineWeightKg > 0 ? line.lineWeightKg : "—", { align: "right", numFmt: kg });
-    totalCartons += line.cartons ?? 0;
-    totalCbm += line.lineCbm;
-    totalKg += line.lineWeightKg;
     if (line.thumb) {
       // Photo rows are taller so a 42px image fits; ext is in pixels.
       ws.getRow(r).height = 36;
-      const imageId = wb.addImage({ buffer: line.thumb as never, extension: "jpeg" });
+      const imageId = wb.addImage({ buffer: line.thumb.data as never, extension: "jpeg" });
       ws.addImage(imageId, {
         tl: { col: 0.15, row: r - 1 + 0.08 } as never,
-        ext: { width: 42, height: 42 },
+        ext: fitExportImage(line.thumb),
         editAs: "oneCell",
       });
     }
@@ -164,13 +163,20 @@ export async function buildOrderXlsx(data: OrderExportData): Promise<Buffer> {
 
   // Shipment totals under their own columns, so the sheet foots by eye.
   set(r, 2, data.labels.totalCartons, { bold: true, align: "right" });
-  set(r, 6, totalCartons, { bold: true, align: "right" });
+  set(r, 6, data.shipment.totalCartons, { bold: true, align: "right" });
   // A shipment nobody has measured yet totals to a dash, not a false zero.
-  set(r, 8, totalCbm > 0 ? Math.round(totalCbm * 1000) / 1000 : "—", { bold: true, align: "right", numFmt: cbm });
-  set(r, 10, totalKg > 0 ? Math.round(totalKg * 1000) / 1000 : "—", { bold: true, align: "right", numFmt: kg });
+  const totalCbm = Math.round(data.shipment.totalCbm * 1000) / 1000;
+  const totalKg = Math.round(data.shipment.totalWeightKg * 1000) / 1000;
+  set(r, 8, totalCbm > 0 ? totalCbm : "—", { bold: true, align: "right", numFmt: `${data.shipment.volumePartial ? '"≥ "' : ""}${cbm}` });
+  set(r, 10, totalKg > 0 ? totalKg : "—", { bold: true, align: "right", numFmt: `${data.shipment.weightPartial ? '"≥ "' : ""}${kg}` });
   ws.getRow(r).border = { top: { style: "thin" } };
   r += 2;
 
+  if (data.shipment.measurementsPartial) {
+    set(r, 1, data.labels.partialMeasurements, { color: SUB, size: 9 });
+    ws.mergeCells(r, 1, r, LAST);
+    r += 2;
+  }
   for (const line of data.footerNote) set(r++, 1, line, { color: SUB, size: 9 });
 
   const out = await wb.xlsx.writeBuffer();

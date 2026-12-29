@@ -9,7 +9,8 @@ import {
 import { formatCbm, formatWeightKg } from "@/lib/calculations";
 import { parsePartiesSnapshot, usesFrozenParties } from "@/lib/parties-snapshot";
 import { getImageDetailsByProduct, getProducts } from "@/lib/queries/catalog";
-import { readExportThumb, readExportLogo, type ExportLogo } from "./thumbs";
+import { readExportThumbImage, readExportLogo, type ExportImage, type ExportLogo } from "./thumbs";
+import { formatShipmentTotal, summarizeShipmentLines } from "./shipment-totals";
 import { currentProductThumbPath } from "@/lib/queries/current-thumb";
 import type { Locale } from "@/i18n/routing";
 
@@ -27,8 +28,8 @@ export type OrderExportLine = {
   sku: string;
   /** the factory's own style/model number; "" when none recorded */
   supplierCode: string;
-  /** small product photo as JPEG bytes; null when the product has none */
-  thumb: Buffer | null;
+  /** small product photo as JPEG bytes and real dimensions; null when absent */
+  thumb: ExportImage | null;
   quantity: number;
   cartons: number | null;
   unitPrice: number;
@@ -89,6 +90,7 @@ export type OrderExportData = {
     totalWeightKg: string;
   };
   lines: OrderExportLine[];
+  shipment: ReturnType<typeof summarizeShipmentLines>;
   totals: {
     goods: number;
     commissionPct: number;
@@ -141,7 +143,7 @@ export async function getOrderExportData(
     rows.map(async (r) => {
       const product = productMap.get(r.productId);
       const images = imagesByProduct.get(r.productId) ?? [];
-      return readExportThumb(await currentProductThumbPath(product, images));
+      return readExportThumbImage(await currentProductThumbPath(product, images));
     }),
   );
 
@@ -181,6 +183,7 @@ export async function getOrderExportData(
   const issued = new Date(order.createdAt);
   const validUntil = new Date(issued);
   validUntil.setDate(validUntil.getDate() + seller.validityDays);
+  const shipment = summarizeShipmentLines(rows);
 
   return {
     company: {
@@ -219,10 +222,11 @@ export async function getOrderExportData(
     terms: {
       incoterms: seller.incoterms,
       paymentTerms: splitLines(seller.paymentTerms),
-      totalCartons: totals.totalCartons,
-      totalCbm: formatCbm(totals.totalCbm),
-      totalWeightKg: formatWeightKg(totals.totalWeightKg),
+      totalCartons: shipment.totalCartons,
+      totalCbm: formatShipmentTotal(shipment.totalCbm, formatCbm(shipment.totalCbm), shipment.volumePartial),
+      totalWeightKg: formatShipmentTotal(shipment.totalWeightKg, formatWeightKg(shipment.totalWeightKg), shipment.weightPartial),
     },
+    shipment,
     lines: rows.map((r, i) => ({
       name: r.name,
       sku: r.sku,
@@ -302,7 +306,8 @@ export async function getOrderExportData(
       totalCartons: orderT("totalCartons"),
       totalCbm: orderT("totalCbm"),
       totalWeight: orderT("totalWeight"),
-      validityNote: t("validityNote", { days: company.validityDays }),
+      validityNote: t("validityNote", { days: seller.validityDays }),
+      partialMeasurements: t("partialMeasurements"),
     },
   };
 }

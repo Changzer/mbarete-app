@@ -7,7 +7,8 @@ import { uploadsDir, isSafeUploadName } from "@/lib/uploads";
  * XLSX/PDF builders to embed. Every failure — a stale path, a deleted file, a
  * corrupt image — returns null: a missing picture must never block a quote.
  */
-export type ExportLogo = { data: Buffer; width: number; height: number };
+export type ExportImage = { data: Buffer; width: number; height: number };
+export type ExportLogo = ExportImage;
 
 /**
  * The tenant's letterhead logo as PNG bytes plus real dimensions, so the
@@ -48,7 +49,7 @@ export async function readUploadModifiedTime(publicPath: string): Promise<number
   }
 }
 
-export async function readExportThumb(publicPath: string | null): Promise<Buffer | null> {
+export async function readExportThumbImage(publicPath: string | null): Promise<ExportImage | null> {
   if (!publicPath) return null;
   const filename = publicPath.replace(/^\/uploads\//, "");
   if (!isSafeUploadName(filename)) return null;
@@ -58,11 +59,12 @@ export async function readExportThumb(publicPath: string | null): Promise<Buffer
       path.join(/* turbopackIgnore: true */ uploadsDir(), filename),
     );
     const { default: sharp } = await import("sharp");
-    return await sharp(source)
+    const { data, info } = await sharp(source)
       .rotate()
       .resize(120, 120, { fit: "inside", withoutEnlargement: true })
       .jpeg({ quality: 78 })
-      .toBuffer();
+      .toBuffer({ resolveWithObject: true });
+    return { data, width: info.width, height: info.height };
   } catch {
     return null;
   }

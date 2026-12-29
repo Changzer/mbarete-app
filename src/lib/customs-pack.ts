@@ -104,6 +104,7 @@ export type CustomsPack = Omit<CustomsPackInput, "lines" | "companyName" | "ship
     netKg: number;
     cbm: number;
   };
+  partialMeasurements: { volume: boolean; weight: boolean };
   missing: {
     /** Lines without China's 10-digit code. */
     cnHsCode: number;
@@ -262,6 +263,10 @@ export function buildCustomsPack(input: CustomsPackInput): CustomsPack {
     payment,
     lines,
     totals,
+    partialMeasurements: {
+      volume: totals.cbm > 0 && lines.some((line) => !(line.cbm > 0)),
+      weight: totals.grossKg > 0 && lines.some((line) => !(line.grossKg > 0)),
+    },
     missing: {
       cnHsCode: lines.filter((l) => !/^\d{10}$/.test(l.cnHsCode)).length,
       declarationElements: lines.filter((l) => !l.declarationElements.trim()).length,

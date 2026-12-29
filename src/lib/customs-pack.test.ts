@@ -67,6 +67,7 @@ test("what the order does not know is named, never invented", () => {
   assert.equal(pack.missing.cnHsCode, 1);
   assert.equal(pack.missing.declarationElements, 1);
   assert.equal(pack.missing.logistics, 1);
+  assert.deepEqual(pack.partialMeasurements, { volume: true, weight: false });
   assert.deepEqual(pack.missing.shipment, ["portOfLoading", "destinationCountry", "exportDate"]);
   assert.equal(pack.totals.unit, null, "mixed units name no total unit");
   assert.equal(pack.countryZh, "");

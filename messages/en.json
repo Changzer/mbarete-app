@@ -817,7 +817,8 @@
     "bankAccountNumber": "Account",
     "bankSwift": "SWIFT",
     "equivalent": "Equivalent",
-    "validityNote": "Prices are valid for {days} days from the date of issue."
+    "validityNote": "Prices are valid for {days} days from the date of issue.",
+    "partialMeasurements": "Some lines are unmeasured; affected CBM/weight totals are partial."
   },
   "finance": {
     "documents": "Documents",

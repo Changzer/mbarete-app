@@ -32,14 +32,14 @@ export async function getCustomsPackData(companyId: number, orderId: number): Pr
   /** What the carton labels print besides the pack's marks and lines. */
   labels: { warehouse: string; consignee: string; customsStamp: boolean };
 } | null> {
-  const [en, zh, company, products] = await Promise.all([
+  const [en, zh, products] = await Promise.all([
     getOrderView(companyId, orderId, "en"),
     getOrderView(companyId, orderId, "zh"),
-    getCompanyProfile(companyId),
     getProducts(companyId),
   ]);
   if (!en || !zh) return null;
   const { order, client, rows, effectiveRates } = en;
+  const company = await getCompanyProfile(companyId, order.legalEntityId);
   // A supplier's origin is read live, like the codes: a corrected one is the one to declare.
   const origins = await getSupplierOrigins(companyId, rows.flatMap((r) => (r.supplierId ? [r.supplierId] : [])));
   const productMap = new Map(products.map((p) => [p.id, p]));
