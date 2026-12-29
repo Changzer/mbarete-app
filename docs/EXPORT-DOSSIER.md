@@ -133,8 +133,15 @@ changes keep translated old/new history.
   to ten documents (100 MB total). Images use the provider's vision API. With
   Moonshot, PDF/Word/Excel files use file-extract; with Anthropic, PDFs use
   Claude's native PDF input and DOCX/Excel text is extracted locally first.
-  Only high-confidence catalog matches are stored; a supplier invoice also
-  needs a recognized fapiao type. Unknown or mixed documents stay out.
+  Only high-confidence catalog matches are filed automatically; a supplier
+  invoice also needs a recognized fapiao type. Uncertain files are stored as
+  `kind: "other"` with `ai_review` metadata and stay out of checklist totals,
+  ordinary attachments, and accountant exports. Their review cards retain the
+  AI reason and up to three catalog suggestions across page reloads. A user
+  can open the stored file, choose any uploadable item (and the fapiao type
+  when required), and file it without a second upload; assignment atomically
+  clears `ai_review` and logs `source: "ai_review"`. Admins can discard a
+  pending file through the ordinary document-deletion permission.
   Temporary remote files are deleted after use, and AI-filed rows carry
   `source: "ai"` in the order history. Classification never chooses the tax
   regime or decides that the dossier is legally complete; the existing

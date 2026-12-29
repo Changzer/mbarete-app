@@ -150,7 +150,7 @@ const server = http.createServer((req, res) => {
           ? { kind: "customs_declaration", fapiaoType: null, confidence: "high", reason: "Customs declaration title and fields" }
           : documentText.includes("增值税专用发票")
             ? { kind: "supplier_invoice", fapiaoType: "special_3", confidence: "high", reason: "3% VAT special invoice" }
-            : { kind: null, fapiaoType: null, confidence: "low", reason: "No recognizable dossier structure" }
+            : { kind: null, fapiaoType: null, confidence: "low", alternativeKinds: ["packing_list", "export_contract"], reason: "Probably a packing list or an export contract; the document title is unclear" }
         : text.includes("business card") ? STUB_CARD : STUB_READING;
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(
