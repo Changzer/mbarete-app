@@ -77,7 +77,7 @@ async function main() {
       [freshIds.company, freshIds.order, freshIds.user, review],
     );
     assert.equal((await fresh.query("SELECT ai_review FROM order_documents WHERE id=$1", [freshIds.document])).rows[0].ai_review, null);
-    assert.equal((await fresh.query("SELECT count(*)::int AS n FROM order_documents WHERE ai_review IS NOT NULL")).rows[0].count, 1);
+    assert.equal((await fresh.query("SELECT count(*)::int AS n FROM order_documents WHERE ai_review IS NOT NULL")).rows[0].n, 1);
     console.log("Dossier review fresh install: nullable default and pending metadata passed.");
   } finally {
     for (const target of targets.values()) await target.end().catch(() => {});
