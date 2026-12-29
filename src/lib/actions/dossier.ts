@@ -3,9 +3,10 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { db, one } from "@/db";
-import { orders } from "@/db/schema";
-import { and, eq } from "drizzle-orm";
-import { requireUser, requireModuleAction } from "@/lib/authz";
+import { orderDocuments, orders } from "@/db/schema";
+import { and, eq, isNotNull } from "drizzle-orm";
+import { requireAdmin, requireUser, requireModuleAction } from "@/lib/authz";
+import { deleteUpload } from "@/lib/uploads";
 import { logOrderEvent } from "@/lib/order-log";
 import { CUSTOMS_NO, CUSTOMS_REGIMES, TAX_REGIMES, validateRegimeCombination, type CustomsRegime, type TaxRegime } from "@/lib/dossier";
 import { DESTINATION_COUNTRY_CODES } from "@/lib/customs";
@@ -75,6 +76,22 @@ async function requireSession() {
 
 function refresh() {
   revalidatePath("/[locale]/orders/[id]", "page");
+}
+
+export async function deletePendingDossierDocument(orderId: number, documentId: number) {
+  const admin = await requireAdmin();
+  await requireModuleAction(admin, "orders");
+  if (!Number.isSafeInteger(orderId) || orderId <= 0 || !Number.isSafeInteger(documentId) || documentId <= 0) return;
+  const removed = await db.delete(orderDocuments).where(and(
+    eq(orderDocuments.id, documentId),
+    eq(orderDocuments.companyId, admin.companyId),
+    eq(orderDocuments.orderId, orderId),
+    isNotNull(orderDocuments.aiReview),
+  )).returning({ path: orderDocuments.path, name: orderDocuments.originalName }).then(one);
+  if (!removed) return;
+  await deleteUpload(removed.path);
+  await logOrderEvent(orderId, admin.id, "document_removed", { kind: "other", name: removed.name, source: "ai_review" });
+  refresh();
 }
 
 export async function updateDossierMeta(orderId: number, input: unknown): Promise<DossierMetaResult> {

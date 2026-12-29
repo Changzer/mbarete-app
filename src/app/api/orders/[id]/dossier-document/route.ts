@@ -4,7 +4,7 @@ import { db, one } from "@/db";
 import { orders } from "@/db/schema";
 import { companyLifecycleBlock, sessionUser, requireModuleAction } from "@/lib/authz";
 import { dossierItem } from "@/lib/dossier";
-import { storeDossierDocument } from "@/lib/dossier-server";
+import { assignPendingDossierDocument, storeDossierDocument } from "@/lib/dossier-server";
 import { limitedFormData, UploadBodyTooLargeError } from "@/lib/limited-form-data";
 import { makeLimiter } from "@/lib/rate-limit";
 import { DOSSIER_DOCUMENT_BODY_BYTES, DOSSIER_DOCUMENT_MAX_MB } from "@/lib/upload-limits";
@@ -72,6 +72,59 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("Dossier document upload failed", error);
+    return NextResponse.json({ error: "server" }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const user = await sessionUser();
+  if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (await companyLifecycleBlock(user)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  try {
+    await requireModuleAction(user, "orders");
+  } catch {
+    return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  }
+  const origin = request.headers.get("origin");
+  const host = request.headers.get("x-forwarded-host")?.split(",")[0].trim() ?? request.headers.get("host");
+  if (request.headers.get("sec-fetch-site") === "cross-site") {
+    return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  }
+  if (origin) {
+    try {
+      if (new URL(origin).host !== host) throw new Error("Origin mismatch");
+    } catch {
+      return NextResponse.json({ error: "forbidden" }, { status: 403 });
+    }
+  }
+  if (limiter.hit(`u${user.id}`)) {
+    return NextResponse.json({ error: "rate" }, { status: 429, headers: { "Retry-After": "3600" } });
+  }
+  const orderId = Number((await params).id);
+  if (!Number.isSafeInteger(orderId) || orderId <= 0) {
+    return NextResponse.json({ error: "notFound" }, { status: 404 });
+  }
+  const order = await db.select({ id: orders.id }).from(orders)
+    .where(and(eq(orders.companyId, user.companyId), eq(orders.id, orderId))).limit(1).then(one);
+  if (!order) return NextResponse.json({ error: "notFound" }, { status: 404 });
+
+  const input = await request.json().catch(() => null) as { documentId?: unknown; kind?: unknown; fapiaoType?: unknown } | null;
+  if (!input || !Number.isSafeInteger(input.documentId) || typeof input.kind !== "string" ||
+      (input.fapiaoType !== undefined && input.fapiaoType !== null && typeof input.fapiaoType !== "string")) {
+    return NextResponse.json({ error: "invalid" }, { status: 400 });
+  }
+  try {
+    const result = await assignPendingDossierDocument(
+      user,
+      orderId,
+      input.documentId as number,
+      input.kind,
+      typeof input.fapiaoType === "string" ? input.fapiaoType : null,
+    );
+    if (result.error) return NextResponse.json({ error: result.error }, { status: result.error === "notFound" ? 404 : 400 });
+    return NextResponse.json({ ok: true, name: result.name, kind: input.kind });
+  } catch (error) {
+    console.error("Dossier review assignment failed", error);
     return NextResponse.json({ error: "server" }, { status: 500 });
   }
 }

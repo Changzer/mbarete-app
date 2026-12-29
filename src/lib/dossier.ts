@@ -134,6 +134,42 @@ export type DossierDocument = {
   sizeBytes: number;
 };
 
+export type DossierAiReview = {
+  reason: string;
+  suggestions: string[];
+  fapiaoType: FapiaoType | null;
+};
+
+export type PendingDossierDocument = DossierAiReview & {
+  id: number;
+  name: string;
+  path: string;
+};
+
+export function parseDossierAiReview(value: string | null): DossierAiReview {
+  const fallback: DossierAiReview = { reason: "", suggestions: [], fapiaoType: null };
+  if (!value) return fallback;
+  try {
+    const raw = JSON.parse(value) as Partial<DossierAiReview>;
+    const suggestions = Array.isArray(raw.suggestions)
+      ? raw.suggestions.filter((kind): kind is string => {
+          if (typeof kind !== "string") return false;
+          const item = dossierItem(kind);
+          return !!item && !item.auto && !item.video;
+        }).slice(0, 3)
+      : [];
+    return {
+      reason: typeof raw.reason === "string" ? raw.reason.trim().slice(0, 300) : "",
+      suggestions: [...new Set(suggestions)],
+      fapiaoType: typeof raw.fapiaoType === "string" && FAPIAO_TYPES.includes(raw.fapiaoType as FapiaoType)
+        ? raw.fapiaoType as FapiaoType
+        : null,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
 /** Why an item is a risk or carries a note; the UI maps codes to words. */
 export type ItemWarning =
   | "rebate_needs_special"

@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { db, one } from "@/db";
 import { companies, orderDocuments, periodCloses } from "@/db/schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { getFinanceData } from "@/lib/queries/finance";
 import { uploadsDir } from "@/lib/uploads";
 import {
@@ -68,6 +68,7 @@ export async function assembleAccountantPack(opts: {
           and(
             eq(orderDocuments.companyId, companyId),
             inArray(orderDocuments.orderId, [...orderNumberById.keys()]),
+            isNull(orderDocuments.aiReview),
           ),
         )
     : [];

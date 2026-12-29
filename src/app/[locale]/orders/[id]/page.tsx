@@ -34,7 +34,7 @@ import { OrderExportButtons } from "@/components/orders/order-export-buttons";
 import { PackingCard } from "@/components/orders/packing-card";
 import { LabelsCard } from "@/components/orders/labels-card";
 import { orderClientConsignee } from "@/lib/label-details";
-import { lastLabelWarehouse } from "@/lib/queries/orders";
+import { getDossierReviewDocuments, lastLabelWarehouse } from "@/lib/queries/orders";
 import { requireUser, requireModulePage, getCompanyModules } from "@/lib/authz";
 import { getSupplierOrigins } from "@/lib/queries/contacts";
 import { checkMarketDeclarationValue, mainGoodsOrigin } from "@/lib/customs-pack";
@@ -62,13 +62,14 @@ export default async function OrderDetailPage({
   const proformaT = await getTranslations("proforma");
   const followupT = await getTranslations("followup");
 
-  const [view, userNames, finance, freightHistory, freightQuotes, { result: requestedResult }] =
+  const [view, userNames, finance, freightHistory, freightQuotes, reviewDocuments, { result: requestedResult }] =
     await Promise.all([
       getOrderView(companyId, Number(id), locale as Locale),
       getUserNames(companyId),
       getOrderFinanceRows(Number(id)),
       getOrderFreightHistory(companyId, Number(id)),
       getLatestCompanyFreightQuotes(companyId),
+      getDossierReviewDocuments(companyId, Number(id)),
       searchParams,
     ]);
   if (!view) notFound();
@@ -392,7 +393,7 @@ export default async function OrderDetailPage({
       {/* Documents and the money summary share one row — neither is an
           island with half the page empty beside it. */}
       <div className="mt-4 grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-      <OrderDocumentsCard orderId={order.id} documents={finance.documents} />
+      <OrderDocumentsCard orderId={order.id} documents={finance.documents.filter((document) => !document.aiReview)} />
       <div className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-4 text-sm">
         {totals.missingRates.length > 0 ? (
           <p className="rounded-md bg-warn-soft px-3 py-2 text-xs text-warn">
@@ -556,6 +557,7 @@ export default async function OrderDetailPage({
           financeOn={!!modules.finance}
           videoMaxMb={DOSSIER_VIDEO_MAX_MB}
           aiSort={visionProvider() !== null}
+          pendingDocuments={reviewDocuments}
         />
       </div>
 

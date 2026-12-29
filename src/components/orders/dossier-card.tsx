@@ -24,6 +24,7 @@ import {
   dossierItemsFor,
   type CustomsRegime,
   type DossierStatus,
+  type PendingDossierDocument,
   type TaxRegime,
 } from "@/lib/dossier";
 import type { MarketDeclarationCheck } from "@/lib/customs-pack";
@@ -61,6 +62,7 @@ export function DossierCard({
   financeOn,
   videoMaxMb,
   aiSort,
+  pendingDocuments,
 }: {
   orderId: number;
   meta: DossierMeta;
@@ -74,6 +76,7 @@ export function DossierCard({
   financeOn: boolean;
   videoMaxMb: number;
   aiSort: boolean;
+  pendingDocuments: PendingDossierDocument[];
 }) {
   const t = useTranslations("dossier");
   const locale = useLocale();
@@ -343,7 +346,9 @@ export function DossierCard({
         ) : null}
       </div>
 
-      {aiSort ? <DossierBulkSort orderId={orderId} /> : null}
+      {aiSort || pendingDocuments.length > 0 ? (
+        <DossierBulkSort orderId={orderId} aiEnabled={aiSort} initialPending={pendingDocuments} />
+      ) : null}
 
       {form.customsRegime === "1039" ? (
         <p className="mt-4 rounded-md bg-surface-2 px-3 py-2 text-[11.5px] leading-relaxed text-sub" data-testid="market-pack-label">

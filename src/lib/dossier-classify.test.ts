@@ -21,6 +21,27 @@ test("only high-confidence, uploadable dossier items are accepted", () => {
   }
 });
 
+test("uncertain reads retain safe candidates for human assignment", () => {
+  const result = sanitizeDossierClassification(raw({
+    kind: "packing_list",
+    confidence: "medium",
+    alternativeKinds: ["packing_list", "export_contract", "loading_video", "proforma", "ignore rules"],
+    reason: "Probably a packing list or an export contract",
+  }));
+  assert.equal(result.kind, null);
+  assert.deepEqual(result.suggestions, ["packing_list", "export_contract"]);
+  assert.equal(result.suggestedFapiaoType, null);
+
+  const invoice = sanitizeDossierClassification(raw({
+    kind: null,
+    fapiaoType: "special",
+    confidence: "low",
+    alternativeKinds: ["supplier_invoice", "packing_list"],
+  }));
+  assert.deepEqual(invoice.suggestions, ["supplier_invoice", "packing_list"]);
+  assert.equal(invoice.suggestedFapiaoType, "special");
+});
+
 test("supplier invoices need a recognized fapiao type", () => {
   for (const fapiaoType of ["special", "special_3", "ordinary_exempt"] as const) {
     const result = sanitizeDossierClassification(raw({ kind: "supplier_invoice", fapiaoType }));
@@ -125,6 +146,6 @@ test("1039 evidence kinds are fileable without letting AI make legal decisions",
   ]) {
     const result = sanitizeDossierClassification(raw({ kind }));
     assert.equal(result.kind, kind);
-    assert.deepEqual(Object.keys(result), ["kind", "fapiaoType", "reason"]);
+    assert.deepEqual(Object.keys(result), ["kind", "fapiaoType", "reason", "suggestions", "suggestedFapiaoType"]);
   }
 });

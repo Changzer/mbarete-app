@@ -1,7 +1,8 @@
 import { db, one } from "@/db";
 import { orders, orderItems, contacts, exchangeRates, users, orderPayments, orderExpenses, orderDocuments } from "@/db/schema";
-import { eq, and, desc, asc, ne } from "drizzle-orm";
+import { eq, and, desc, asc, ne, isNotNull } from "drizzle-orm";
 import { canonicalCurrencyRates } from "@/lib/currency";
+import { parseDossierAiReview } from "@/lib/dossier";
 
 export async function getExchangeRates(companyId: number) {
   const rows = await db
@@ -78,6 +79,27 @@ export async function getOrderFinanceRows(orderId: number) {
       .orderBy(asc(orderDocuments.createdAt), asc(orderDocuments.id)),
   ]);
   return { payments, expenses, documents };
+}
+
+export async function getDossierReviewDocuments(companyId: number, orderId: number) {
+  const rows = await db.select({
+    id: orderDocuments.id,
+    originalName: orderDocuments.originalName,
+    path: orderDocuments.path,
+    aiReview: orderDocuments.aiReview,
+  }).from(orderDocuments)
+    .where(and(
+      eq(orderDocuments.companyId, companyId),
+      eq(orderDocuments.orderId, orderId),
+      isNotNull(orderDocuments.aiReview),
+    ))
+    .orderBy(asc(orderDocuments.createdAt), asc(orderDocuments.id));
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.originalName,
+    path: row.path,
+    ...parseDossierAiReview(row.aiReview),
+  }));
 }
 
 /** A stored rates snapshot, or undefined when the row predates them. */

@@ -351,6 +351,13 @@
       "when": 1797915475035,
       "tag": "0049_legal-entities",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798514177977,
+      "tag": "0050_dossier-intake-review",
+      "breakpoints": true
     }
   ]
 }

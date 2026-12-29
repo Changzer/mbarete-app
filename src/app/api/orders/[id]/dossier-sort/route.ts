@@ -3,7 +3,8 @@ import { and, eq } from "drizzle-orm";
 import { db, one } from "@/db";
 import { orders } from "@/db/schema";
 import { companyLifecycleBlock, sessionUser, requireModuleAction } from "@/lib/authz";
-import { storeDossierDocument } from "@/lib/dossier-server";
+import { stageDossierDocument, storeDossierDocument } from "@/lib/dossier-server";
+import type { PendingDossierDocument } from "@/lib/dossier";
 import { classifyDossierDocument } from "@/lib/dossier-classify";
 import { limitedFormData, UploadBodyTooLargeError } from "@/lib/limited-form-data";
 import { makeLimiter } from "@/lib/rate-limit";
@@ -23,6 +24,7 @@ type FileResult = {
   kind?: string;
   reason?: string;
   error?: string;
+  document?: PendingDossierDocument;
 };
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -89,7 +91,16 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         recordAiUsage({ companyId: user.companyId, userId: user.id, kind: "dossier", images: 1, ...usage }),
       );
       if (!classification.kind) {
-        results.push({ name, status: "unrecognized", reason: classification.reason });
+        const staged = await stageDossierDocument(user, orderId, file, {
+          reason: classification.reason,
+          suggestions: classification.suggestions,
+          fapiaoType: classification.suggestedFapiaoType,
+        });
+        if (staged.error) {
+          results.push({ name, status: "error", error: staged.error });
+          continue;
+        }
+        results.push({ name, status: "unrecognized", reason: classification.reason, document: staged.document });
         continue;
       }
       const stored = await storeDossierDocument(

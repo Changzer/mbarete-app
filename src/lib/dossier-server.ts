@@ -3,7 +3,7 @@ import path from "node:path";
 import ExcelJS from "exceljs";
 import { db, one } from "@/db";
 import { orders, orderItems, orderDocuments, orderEvents } from "@/db/schema";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import type { Locale } from "@/i18n/routing";
 import type { SessionUser } from "@/lib/authz";
 import { getCompanyProfile } from "@/lib/queries/settings";
@@ -25,7 +25,9 @@ import {
   dossierFolderName,
   dossierItem,
   dossierItemsFor,
+  type DossierAiReview,
   type FapiaoType,
+  type PendingDossierDocument,
   type TaxRegime,
 } from "@/lib/dossier";
 import {
@@ -104,6 +106,82 @@ export async function storeDossierDocument(
     throw error;
   }
   return {};
+}
+
+export async function stageDossierDocument(
+  user: SessionUser,
+  orderId: number,
+  file: File,
+  review: DossierAiReview,
+): Promise<StoreResult & { document?: PendingDossierDocument }> {
+  if (!(file instanceof File) || file.size === 0) return { error: "invalid" };
+  const order = await db.select({ id: orders.id }).from(orders)
+    .where(and(eq(orders.companyId, user.companyId), eq(orders.id, orderId))).limit(1).then(one);
+  if (!order) return { error: "notFound" };
+  let storedPath: string;
+  try {
+    storedPath = await saveUploadedDossierDocument(user.companyId, file);
+  } catch (error) {
+    if (error instanceof FileTooLargeError) return { error: "size" };
+    if (error instanceof StorageFullError) return { error: "storageFull" };
+    if (error instanceof UnsupportedFileTypeError) return { error: "file" };
+    throw error;
+  }
+  try {
+    const inserted = await db.insert(orderDocuments).values({
+      companyId: user.companyId,
+      orderId,
+      kind: "other",
+      aiReview: JSON.stringify(review),
+      path: storedPath,
+      originalName: file.name || "document",
+      sizeBytes: file.size,
+      uploadedBy: user.id,
+    }).returning({ id: orderDocuments.id }).then(one);
+    if (!inserted) throw new Error("Pending dossier document was not saved");
+    return { document: { id: inserted.id, name: file.name || "document", path: storedPath, ...review } };
+  } catch (error) {
+    await fs.unlink(path.join(/* turbopackIgnore: true */ uploadsDir(), storedPath.slice("/uploads/".length)))
+      .catch((cleanupError) => console.error("Failed to remove uncommitted dossier review file", cleanupError));
+    throw error;
+  }
+}
+
+export async function assignPendingDossierDocument(
+  user: SessionUser,
+  orderId: number,
+  documentId: number,
+  kind: string,
+  fapiaoType: string | null,
+): Promise<StoreResult & { name?: string }> {
+  const item = dossierItem(kind);
+  if (!item || item.video || !Number.isSafeInteger(documentId) || documentId <= 0) return { error: "invalid" };
+  let fapiao: FapiaoType | null = null;
+  if (kind === "supplier_invoice") {
+    if (!fapiaoType || !FAPIAO_TYPES.includes(fapiaoType as FapiaoType)) return { error: "invalid" };
+    fapiao = fapiaoType as FapiaoType;
+  }
+  return db.transaction(async (tx) => {
+    const updated = await tx.update(orderDocuments).set({
+      kind: kind as (typeof orderDocuments.$inferInsert)["kind"],
+      fapiaoType: fapiao,
+      aiReview: null,
+    }).where(and(
+      eq(orderDocuments.id, documentId),
+      eq(orderDocuments.companyId, user.companyId),
+      eq(orderDocuments.orderId, orderId),
+      isNotNull(orderDocuments.aiReview),
+    )).returning({ originalName: orderDocuments.originalName }).then(one);
+    if (!updated) return { error: "notFound" as const };
+    await tx.insert(orderEvents).values({
+      companyId: user.companyId,
+      orderId,
+      userId: user.id,
+      kind: "document_added",
+      payload: JSON.stringify({ kind, fapiaoType: fapiao, name: updated.originalName, source: "ai_review" }),
+    });
+    return { name: updated.originalName };
+  });
 }
 
 export class DossierRegimeUndecidedError extends Error {}

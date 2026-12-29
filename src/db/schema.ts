@@ -1107,6 +1107,8 @@ export const orderDocuments = pgTable(
      * state the checklist flags, not a choice.
      */
     fapiaoType: text("fapiao_type", { enum: ["special", "special_3", "ordinary_exempt", "none"] }),
+    /** Non-null only while an AI-read document awaits a human's dossier assignment. */
+    aiReview: text("ai_review"),
     /** Path under /uploads, uuid-named like product photos. */
     path: text("path").notNull(),
     /** The name the file arrived with, used when downloading it back. */
